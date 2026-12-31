@@ -170,9 +170,9 @@ namespace Arena.Net.Server.Match
                     Metrics.SkippedTicks += due - _settings.MaxCatchUpTicks;
                     due = _settings.MaxCatchUpTicks;
                 }
-                bool wasEnded = room.Phase >= MatchPhase.Ended;
+                bool hadResult = room.HasResult;
                 for (int k = 0; k < due && room.Phase != MatchPhase.Closed; k++) room.Step(nowMicros);
-                if (!wasEnded && room.Phase >= MatchPhase.Ended) ResultSink?.OnMatchEnded(room);
+                if (!hadResult && room.HasResult) ResultSink?.OnMatchEnded(room);
                 if (room.Phase == MatchPhase.Closed) RemoveRoom(i);
             }
         }
