@@ -1,0 +1,33 @@
+# Browser version (Web/README.md): the game code compiled to WebAssembly, no Unity needed. The files are an artifact of the run.
+name: Web build
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['Web/**', 'Assets/_Project/Scripts/Core/**', 'Assets/_Project/Scripts/Bots/**', 'Assets/_Project/Scripts/Net/Content/**', 'Assets/_Project/Data/Net/**', '.github/workflows/web-build.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  wasm:
+    name: WebAssembly
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - run: dotnet workload install wasm-tools
+
+      - run: dotnet publish Web/Arena.Web -c Release -o out/web
+
+      - run: find out/web -type f | xargs ls -la
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arena-wasm
+          path: out/web

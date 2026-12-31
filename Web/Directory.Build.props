@@ -1,0 +1,8 @@
+<Project>
+  <!-- Browser build (Web/README.md): its own settings; the shared game code keeps the ones of Server/. -->
+  <PropertyGroup>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+</Project>
