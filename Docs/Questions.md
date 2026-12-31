@@ -56,6 +56,8 @@ GameCI нужен `UNITY_LICENSE` — содержимое `UnityEntitlementLice
 Docker-образ и `dotnet publish`.
 S3.4 (D-093): быстрый сокет `Server/Arena.Server/Host/UdpServerSocket.cs` (`#if NET8_0_OR_GREATER`) написан, но без SDK
 не компилировался и не проверен — после установки SDK прогнать `Tools/server-test.ps1 -Mode Sdk` (self-test требует 0 Б аллокаций).
+2026-12-31: проверено в облаке (Linux, .NET SDK 10.0.116) — собирается, self-test 15/0, быстрый сокет 0 Б аллокаций, нагрузка
+100 матчей / 600 клиентов ок (0,72 ядра, p99 тика 0,62 мс), `dotnet publish` и остановка по SIGTERM работают. На ПК SDK по-прежнему не обязателен.
 
 **Q-013 [открыт] (S3 ТЗ) — Транспорт: свой UDP или LiteNetLib (MIT)?** ТЗ выбирает свой транспорт (D-065, `Server-Spec.md` §3).
 LiteNetLib зрелый и сэкономил бы около одного шага, но его нужно скачать с GitHub/NuGet — вне реестра Unity. По D-040

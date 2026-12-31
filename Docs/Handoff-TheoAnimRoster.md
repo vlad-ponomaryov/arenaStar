@@ -33,4 +33,5 @@
   wren v2 WIP (e2ed223), kovach v2 / zip v2 — только скрипты (06a0ee2, 514ed93); gala/elixa/brumm v2 — без отчёта.
 - Баланс Ковача: коммит 9b65f99 (RecoveryTicks, удар 1000, пауза 0,9 с, ульта 6000) — **SeedAll не прогнан, ArenaContent.bytes v6
   при коде v7, тесты с новыми числами не прогнаны, D-149 не записан** — первым делом: SeedAll → compile/test → D-149.
+  **Сделано 2026-12-31** (D-149, D-150): данные и пакет пересозданы без Unity, тесты без движка зелёные; полный прогон в Unity — ещё нет.
 - Рен/Тесс/Брумм в Unity не начаты: черновики `Docs/Briefs/wip-roster-unity2/`, патч `wip-roster-unity2.patch`.
