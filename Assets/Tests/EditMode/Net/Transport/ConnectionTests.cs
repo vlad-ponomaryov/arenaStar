@@ -82,6 +82,32 @@ namespace Arena.Tests.EditMode.Net.Transport
             Assert.That(rig.Server.GetConnection(connection).Rtt.SmoothedMicros, Is.InRange(95000L, 170000L), "server RTT");
         }
 
+        /// <summary>
+        /// The lobby: about one packet a second. An ack that waited longer than <c>AckDelay</c> can say (63.75 ms) gives no RTT
+        /// sample — counted in, it made the ping 0.4–0.7 s and started the prediction clock some 20 ticks ahead.
+        /// </summary>
+        [Test]
+        public void Rtt_OnAQuietConnection_IsNotInflatedByWaitingAcks()
+        {
+            var rig = new TransportRig();
+            ClientTransport client = rig.AddClient(1, out InMemoryClientSocket socket, out _);
+            socket.Conditions = new NetworkConditions { LatencyMs = 50f };
+            rig.ServerSocket.Conditions = new NetworkConditions { LatencyMs = 50f };
+            Assert.IsTrue(rig.RunUntilConnected());
+            int connection = rig.ServerHandler.Connected;
+            client.SendReliable(_payload, 0, 8); // joins the queue: acknowledged at once, a true sample
+            for (int i = 0; i < 600; i++)
+            {
+                if (i % 30 == 0) rig.Server.Send(connection, _payload, 8, rig.Now); // a queue status every second
+                if (i % 30 == 15) rig.Server.SendReliable(connection, _payload, 0, 8);
+                rig.Step(Second / 30);
+            }
+            Assert.IsTrue(client.Connection.Rtt.HasSample);
+            Assert.Less(client.Connection.Rtt.SmoothedMicros, 200000L, "client RTT");
+            Assert.IsTrue(rig.Server.GetConnection(connection).Rtt.HasSample);
+            Assert.Less(rig.Server.GetConnection(connection).Rtt.SmoothedMicros, 200000L, "server RTT");
+        }
+
         [Test]
         public void Keepalive_KeepsAnIdleConnection_AndTimeoutEndsADeadOne()
         {
@@ -156,6 +182,24 @@ namespace Arena.Tests.EditMode.Net.Transport
             rig.Step();
             Assert.AreEqual(before + 1, clientHandler.Payloads, "the server now sends to the new address");
             Assert.AreEqual(ClientState.Connected, client.State);
+        }
+
+        [Test]
+        public void PathChallenge_ToASilentAddress_GivesUp()
+        {
+            var rig = new TransportRig();
+            ClientTransport client = rig.AddClient(1, out InMemoryClientSocket socket, out _);
+            Assert.IsTrue(rig.RunUntilConnected());
+            NetConnection server = rig.Server.GetConnection(rig.ServerHandler.Connected);
+            NetAddress old = server.Address;
+            // One packet comes from another address that never answers (Wi-Fi flickered and is gone again).
+            client.ReplaceSocket(rig.Network.CreateClientSocket(TransportRig.ClientAddress(1, generation: 1), TransportRig.ServerAddress));
+            client.Send(_payload, 8, rig.Now);
+            client.ReplaceSocket(socket);
+            rig.Run(20 * Second);
+            Assert.AreEqual(ClientState.Connected, client.State);
+            Assert.AreEqual(old, server.Address);
+            Assert.That(rig.Server.Counters.PathChallenges, Is.InRange(1L, 5L), "a silent address is not challenged for the whole match");
         }
 
         [Test]

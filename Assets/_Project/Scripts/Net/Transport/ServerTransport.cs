@@ -107,7 +107,11 @@ namespace Arena.Net.Transport
                         Close(c, DisconnectReason.Timeout, false);
                         continue;
                     }
-                    if (c.Path.IsDue(nowMicros, pathRetry)) SendPathChallenge(c, nowMicros);
+                    if (c.Path.IsDue(nowMicros, pathRetry))
+                    {
+                        if (c.Path.Attempts >= PathValidation.MaxAttempts) c.Path.Reset();
+                        else SendPathChallenge(c, nowMicros);
+                    }
                     if (c.NeedsFlush(nowMicros, ackDelay)) SendData(c, null, 0, nowMicros);
                 }
             }
@@ -430,6 +434,7 @@ namespace Arena.Net.Transport
             var header = new PacketHeader { Kind = PacketKind.PathChallenge, ConnectionId = c.Id, PathData = c.Path.Challenge };
             header.Write(_send);
             c.Path.LastSentMicros = now;
+            c.Path.Attempts++;
             Counters.PathChallenges++;
             SendRaw(NetProtocol.PathPacketBytes, c.Path.Candidate);
         }

@@ -54,6 +54,10 @@ namespace Arena.Net.Snapshots
             }
             if (ring.Get(header.ServerTick) != null) return SnapshotDecodeStatus.Duplicate;
 
+            // Later than the whole history: its slot already holds a newer view (even the newest one), keep that.
+            SnapshotFrame kept = ring.At(SnapshotFrameRing.SlotOf(header.ServerTick));
+            if (kept.Valid && unchecked(kept.Header.ServerTick - header.ServerTick) > 0) return SnapshotDecodeStatus.Duplicate;
+
             SnapshotFrame f = ring.Acquire(header.ServerTick);
             if (baseline == null) f.Clear();
             else f.CopyFrom(baseline);

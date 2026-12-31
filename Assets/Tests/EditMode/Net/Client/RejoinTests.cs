@@ -302,6 +302,41 @@ namespace Arena.Tests.EditMode.Net.Client
             AssertPlayerDrives(rig, Own, session, "after an 8 s pause");
         }
 
+        /// <summary>The packets that piled up in the socket during a pause must not start the clocks from the past.</summary>
+        [Test]
+        public void ReturnFromPause_ClocksStartFromTheNewestSnapshot_NotFromTheBacklog()
+        {
+            MatchClientRig rig = StartAcorns(38, out _, out _);
+            MatchClientSession session = rig.Sessions[Own];
+            rig.Paused[Own] = true;
+            rig.RunSeconds(1.5f);
+            rig.Paused[Own] = false;
+            session.OnResumed(rig.Now);
+            long old = rig.Room.GetSlot(Own).Input.TooOld;
+            Assert.IsTrue(rig.RunUntil(() => session.Clock.Started, 0.5f));
+            Assert.GreaterOrEqual(session.PredictionTick, rig.Room.Tick - 1, "the first tick after the return is not one long gone");
+            rig.RunSeconds(1f);
+            Assert.AreEqual(old, rig.Room.GetSlot(Own).Input.TooOld, "no inputs for ticks the server has long finished");
+        }
+
+        /// <summary>No network at all (airplane mode): a new socket is tried now and then, not on every frame.</summary>
+        [Test]
+        public void BrokenPath_SocketIsReplacedAtAModestPace()
+        {
+            MatchClientRig rig = StartAcorns(39, out _, out _);
+            NetClient client = rig.Clients[Own];
+            int made = 0;
+            client.SocketFactory = () =>
+            {
+                InMemoryClientSocket s = rig.Network.CreateClientSocket(NetAddress.FromIPv4(10, 0, 9, 1, (ushort)(6000 + made++)), MatchServerRig.ServerAddress);
+                s.BreakPath();
+                return s;
+            };
+            rig.Sockets[Own].BreakPath();
+            rig.RunSeconds(3f);
+            Assert.That(made, Is.InRange(1, 12), "sockets made in 3 s");
+        }
+
         /// <summary>
         /// The room ends and lingers out while the client is away — shortened: the room is put into <c>Closed</c> (the host
         /// removes it on its next pass), as a 3-minute Acorns match would after its linger.

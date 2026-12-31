@@ -110,8 +110,12 @@ namespace Arena.Net.Client
             }
         }
 
-        /// <summary>One prediction tick passed: the render clock moves about one tick towards its target.</summary>
-        public void Advance()
+        /// <summary>
+        /// One prediction tick passed: the render clock moves about one tick towards its target. <paramref name="predictionRate"/> —
+        /// prediction ticks per server tick (<see cref="TimeSync.Rate"/>): a fast prediction clock calls this more often, so each
+        /// call moves the world by less, or the world would run ahead of its data for as long as the clocks are being matched.
+        /// </summary>
+        public void Advance(float predictionRate = 1f)
         {
             if (!Started) return;
             double error = NewestTick - DelayTicks - RenderTick;
@@ -129,7 +133,7 @@ namespace Arena.Net.Client
             if (dilation > max) dilation = max;
             else if (dilation < -max) dilation = -max;
             Rate = 1f + dilation;
-            double next = RenderTick + Rate;
+            double next = RenderTick + Rate / predictionRate;
             double cap = NewestTick + _settings.MaxExtrapolationMs * (SimLimits.TickRate / 1000.0);
             if (next > cap) next = cap > RenderTick ? cap : RenderTick; // hold: no data to show beyond the cap
             RenderTick = next;

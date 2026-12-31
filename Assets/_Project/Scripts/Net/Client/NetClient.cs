@@ -35,12 +35,15 @@ namespace Arena.Net.Client
         private long _lostAtMicros;
         private long _nextAttemptMicros;
         private int _attempt;
+        private readonly long _socketRetryMicros;
+        private long _nextSocketMicros;
 
         public NetClient(TransportSettings settings, ulong contentHash, INetRandom random, ReconnectSettings reconnect = null)
         {
             Transport = new ClientTransport(settings, contentHash, random, this);
             _reconnect = reconnect ?? ReconnectSettings.CreateDefault();
             _reconnect.Validate();
+            _socketRetryMicros = settings.HandshakeRetryMs * (MicrosPerSecond / 1000L);
         }
 
         public ClientTransport Transport { get; }
@@ -143,7 +146,7 @@ namespace Arena.Net.Client
 
         public void Update(long nowMicros)
         {
-            if (SocketFactory != null && Transport.IsConnected && Transport.PathBroken) ReplaceSocket();
+            if (SocketFactory != null && Transport.IsConnected && Transport.PathBroken) ReplaceSocket(nowMicros);
             Transport.Update(nowMicros);
             UpdateReconnect(nowMicros);
         }
@@ -211,7 +214,7 @@ namespace Arena.Net.Client
                 return;
             }
             if (now < _nextAttemptMicros) return;
-            if (SocketFactory != null && (Transport.Socket == null || Transport.Socket.PathBroken)) ReplaceSocket();
+            if (SocketFactory != null && (Transport.Socket == null || Transport.Socket.PathBroken)) ReplaceSocket(now);
             if (Transport.Socket == null) return;
             _attempt++;
             ReconnectAttempts++;
@@ -227,8 +230,11 @@ namespace Arena.Net.Client
             ReconnectState = ReconnectState.Waiting;
         }
 
-        private void ReplaceSocket()
+        /// <summary>At most one new socket per handshake retry: without any network (airplane mode) a new one is broken at once too.</summary>
+        private void ReplaceSocket(long now)
         {
+            if (now < _nextSocketMicros) return;
+            _nextSocketMicros = now + _socketRetryMicros;
             IDatagramSocket old = Transport.Socket;
             if (old == null) return;
             IDatagramSocket socket = SocketFactory();
