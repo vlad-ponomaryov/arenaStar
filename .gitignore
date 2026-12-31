@@ -48,6 +48,10 @@ crashlytics-build.properties
 
 # Server (.NET, outside Unity): keep our project files, ignore build output (Server-Spec 5.2)
 !Server/**/*.csproj
+!Web/**/*.csproj
+Web/**/bin/
+Web/**/obj/
+Web/out/
 Server/**/bin/
 Server/**/obj/
 
@@ -57,3 +61,13 @@ __pycache__/
 
 # Local build output of the .NET projects (Server/Arena.Headless/README.md)
 /out/
+
+# KayKit models (CC0) are fetched from the author's repositories: Web/tools/get_kaykit.py
+/Art/Source/3D/KayKit/**
+!/Art/Source/3D/KayKit/*/
+!/Art/Source/3D/KayKit/*/LICENSE.txt
+# Quaternius models (CC0) and two fonts (OFL) are fetched: Web/tools/get_quaternius.py
+/Art/Source/3D/Quaternius/**
+!/Art/Source/3D/Quaternius/*/
+!/Art/Source/3D/Quaternius/*/License_Standard.txt
+/Art/Source/Fonts/*.ttf

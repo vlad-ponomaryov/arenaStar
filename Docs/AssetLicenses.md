@@ -114,3 +114,37 @@
 | Roarik — 3D-основа: тело (FBX/GLB, 3 962 треуг., кости + Tail), запечённая текстура 1024 | `Art/Source/3D/roarik/roarik_*` | оригинал: наш скрипт `Tools/Blender/fighters/build_roarik.py` (SDF-примитивы, без сторонних ассетов) | наш | Да | A-Roster3D волна 2, 2026-10-20 |
 | Roarik — звуки (тяжёлые шаги ×4, укус «чомп» ×3 — щелчок челюсти + рычание, попадание, ульта «Королевский рык», урон ×2, низкий комичный голос без слов ×4), WAV 16-bit mono 44.1 кГц | `Assets/_Project/Audio/Fighters/Roarik/roarik_*.wav` | оригинал: синтез нашим скриптом `Tools/Audio/synth_roarik.py` (numpy/scipy, без сэмплов и скачиваний) | собственные (CC0/своё) | Да | A-Roster3D волна 2, 2026-10-20 |
 | Mossy — звуки (мягкий шелест подола вместо шагов ×4, «Пух» ×3 — выдох «ффх» + свист улетающего пуха + ватный хлопок, попадание — «пфф» и разлёт семян, ульта «Чаща» — гул, нарастающий шелест, скрип веток, хлопок кустов, чирик зарянки, урон ×2 — глухой удар в мох + треск веточки, гудение «мммм» без рта и слов ×4), WAV 16-bit mono 44.1 кГц | `Assets/_Project/Audio/Fighters/Mossy/mossy_*.wav` | оригинал: синтез нашим скриптом `Tools/Audio/synth_mossy.py` (numpy/scipy, без сэмплов и скачиваний) | собственные (CC0/своё) | Да | A-Roster3D волна 2, 2026-10-20 |
+
+## Браузерная версия (`Web/`, 2026-12-31, D-156)
+
+Автор всех моделей ниже: Kay Lousberg (KayKit, www.kaylousberg.com). Лицензия каждого набора CC0 1.0: можно в продаваемую игру, менять, автора указывать не обязательно
+(мы указываем). Проверено по файлу `LICENSE.txt` в официальном репозитории набора; копия лежит в `Art/Source/3D/KayKit/<набор>/`. Сами модели скачивает `Web/tools/get_kaykit.py`, в игре лежит упакованный результат `Web/site/assets.bin`.
+
+| Ассет | Источник | Лицензия | Где используется | Изменения |
+| --- | --- | --- | --- | --- |
+| KayKit Adventurers Character Pack 1.0: рыцарь, варвар, маг, разбойница, оружие, анимации | https://github.com/KayKit-Game-Assets/kaykit-character-pack-adventures-1.0 | CC0 | шесть бойцов, все движения | собраны из частей, перекрашены, цвет перенесён в вершины |
+| KayKit Skeletons Character Pack 1.0: скелет-разбойник | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0 | CC0 | Зип | перекрашен |
+| KayKit Dungeon Remastered 1.0: каменный блок, плиты, ящик, бочка, сундук, склянка | https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0 | CC0 | стены, ящики, сундуки, снаряд Эликсы | размер, цвет |
+| KayKit Medieval Hexagon Pack 1.0: замок, дома, башни, мельница, рынок, камни, ограды, кувшинки | https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0 | CC0 | окружение поляны и снежной карты | размер, цвет, снег сверху |
+| KayKit Halloween Bits 1.0: ели, тыквы, кованая ограда, фонари, склеп | https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0 | CC0 | деревья всех карт, осенняя карта | размер, цвет |
+| three.js r162 (библиотека) | https://github.com/mrdoob/three.js | MIT, текст в `Web/site/lib/three.LICENSE.txt` | рисование | нет |
+
+## Взрослые стили браузерной версии («Легенды», «Комикс»)
+
+Автор всех моделей: Quaternius (www.quaternius.com). Все наборы CC0 1.0: можно в продаваемую игру, менять, автора указывать не обязательно (мы указываем).
+Лицензия проверена на страницах наборов у автора (бесплатные версии Standard) и по файлам `License_Standard.txt`. Автор раздаёт наборы через itch.io,
+поэтому `Web/tools/get_quaternius.py` берёт те же файлы из открытых копий на GitHub по точным коммитам; в игре лежит упакованный результат `Web/site/legends.bin`.
+
+| Ассет | Источник | Лицензия | Где используется | Изменения |
+| --- | --- | --- | --- | --- |
+| Universal Base Characters (Standard): головы, волосы, глаза | https://quaternius.com/packs/universalbasecharacters.html | CC0 | шесть бойцов | цвет кожи и волос, упрощены |
+| Modular Character Outfits - Fantasy (Standard): следопыт и крестьянин, мужской и женский | https://quaternius.com/packs/modularcharacteroutfitsfantasy.html | CC0 | одежда шести бойцов | перекрашены, упрощены, пальцы сжаты, добавлен плащ |
+| Universal Animation Library и Library 2 (Standard) | https://quaternius.com/packs/universalanimationlibrary.html, https://quaternius.com/packs/universalanimationlibrary2.html | CC0 | все движения бойцов | 29 движений, 30 кадров в секунду |
+| Fantasy Props MegaKit (Standard): молот, кинжал, сундук | https://quaternius.com/packs/fantasypropsmegakit.html | CC0 | оружие, сундуки | размер, упрощены |
+| Medieval Village MegaKit (Standard): стены, крыши, ящик, повозка, плющ, текстуры камня | https://quaternius.com/packs/medievalvillagemegakit.html | CC0 | город вокруг арены, кладка, мостовая | собраны в дома, упрощены |
+| Stylized Nature MegaKit (Standard): деревья, камни, папоротник, цветы | https://quaternius.com/packs/stylizednaturemegakit.html | CC0 | деревья и мелочи | меньше листьев, цвет по карте |
+| Арбалет Ларк | KayKit Adventurers (выше) | CC0 | оружие Ларк | размер, цвет |
+| Шрифт Philosopher Bold | https://github.com/google/fonts/tree/main/ofl/philosopher | OFL 1.1 | надписи «Легенд» | нет |
+| Шрифт Russo One | https://github.com/google/fonts/tree/main/ofl/russoone | OFL 1.1 | надписи «Комикса» | нет (имя зарезервировано, поэтому файл не урезан) |
+
+Посох, склянка, книга, бомба, плащи, жаровни, кристаллы, трава и небо сделаны кодом в этом репозитории. Из Mobile Legends и других игр ничего не взято.
