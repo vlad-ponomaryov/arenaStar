@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Balance simulator (Docs/Balance.md): thousands of bot matches on the real Arena.Core and Arena.Bots. The browser page uses the same classes. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Arena.Balance</RootNamespace>
+    <AssemblyName>Arena.Balance</AssemblyName>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Arena.Shared\Arena.Shared.csproj" />
+    <None Include="$(MSBuildThisFileDirectory)..\..\Assets\_Project\Data\Net\ArenaContent.bytes" Link="ArenaContent.bytes" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

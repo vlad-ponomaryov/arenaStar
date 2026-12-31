@@ -17,7 +17,7 @@ MonoBehaviour:
   MaxHealth: 3000
   Speed: 1
   Radius: 0.45
-  AttackRechargeSeconds: 1.6
+  AttackRechargeSeconds: 2
   Attack:
     Delivery: 6
     Range: 7
@@ -34,7 +34,7 @@ MonoBehaviour:
     ConeAngleDegrees: 0
     BurstCount: 1
     BurstIntervalSeconds: 0
-    RecoverySeconds: 0
+    RecoverySeconds: 0.5
     DashDistance: 0
     DashSpeed: 0
     BreaksWalls: 0
@@ -50,11 +50,11 @@ MonoBehaviour:
     Effects:
     - Kind: 1
       Filter: 1
-      Value: 1100
+      Value: 750
       DurationSeconds: 0
       Distance: 0
       Count: 0
-  UltChargeRequired: 6600
+  UltChargeRequired: 6000
   Ult:
     Delivery: 1
     Range: 9

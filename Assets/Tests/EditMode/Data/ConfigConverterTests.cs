@@ -25,7 +25,7 @@ namespace Arena.Tests.EditMode.Data
         {
             MatchDefs defs = LoadDefs();
             FighterDef pix = defs.Fighters[defs.IndexOfFighter("pix")];
-            Assert.AreEqual(3400, pix.MaxHealth);
+            Assert.AreEqual(3900, pix.MaxHealth);
             Assert.AreEqual(2.5f, pix.MoveSpeed, 1e-5f);
             Assert.AreEqual(42, pix.AttackRechargeTicks);
             Assert.AreEqual(8f, pix.AttackRange, 1e-5f);
@@ -34,7 +34,7 @@ namespace Arena.Tests.EditMode.Data
             Assert.AreEqual(1, pix.Attack.Effects.Length);
             Assert.AreEqual(EffectKind.Damage, pix.Attack.Effects[0].Kind);
             Assert.AreEqual(TargetFilter.Enemy, pix.Attack.Effects[0].Filter);
-            Assert.AreEqual(380, pix.Attack.Effects[0].Value);
+            Assert.AreEqual(450, pix.Attack.Effects[0].Value);
             Assert.AreEqual("fighter.pix.name", pix.NameKey);
         }
 
@@ -105,13 +105,14 @@ namespace Arena.Tests.EditMode.Data
         {
             MatchDefs defs = LoadDefs();
             FighterDef nova = defs.Fighters[defs.IndexOfFighter("nova")];
-            Assert.AreEqual(2600, nova.MaxHealth);
+            Assert.AreEqual(3200, nova.MaxHealth);
             Assert.AreEqual(60, nova.AttackRechargeTicks, "2.0 s");
             Assert.AreEqual(DeliveryKind.Projectile, nova.Attack.Delivery);
             Assert.AreEqual(10f, nova.Attack.Range, 1e-5f);
             Assert.AreEqual(1, nova.Attack.PierceCount, "pierces the first enemy");
             Assert.AreEqual(50, nova.Attack.PierceFalloffPercent, "the second takes 50 %");
             Assert.AreEqual(1500, nova.Attack.Effects[0].Value);
+            Assert.AreEqual(24, nova.Attack.RecoveryTicks, "0.8 s between shots (D-155)");
             Assert.AreEqual(EffectKind.Mark, nova.Attack.Effects[1].Kind);
             Assert.AreEqual(120, nova.Attack.Effects[1].DurationTicks, "4 s");
 
@@ -138,12 +139,12 @@ namespace Arena.Tests.EditMode.Data
         {
             MatchDefs defs = LoadDefs();
             FighterDef vex = defs.Fighters[defs.IndexOfFighter("vex")];
-            Assert.AreEqual(3600, vex.MaxHealth);
+            Assert.AreEqual(3800, vex.MaxHealth);
             Assert.AreEqual(27, vex.AttackRechargeTicks, "0.9 s");
             Assert.AreEqual(DeliveryKind.MeleeCone, vex.Attack.Delivery);
             Assert.AreEqual(1.8f, vex.Attack.Range, 1e-5f);
             Assert.AreEqual(2, vex.Attack.BurstCount, "two strikes");
-            Assert.AreEqual(520, vex.Attack.Effects[0].Value);
+            Assert.AreEqual(540, vex.Attack.Effects[0].Value);
 
             Assert.AreEqual(DeliveryKind.Hook, vex.Ult.Delivery);
             Assert.AreEqual(7f, vex.Ult.Range, 1e-5f);
@@ -168,12 +169,12 @@ namespace Arena.Tests.EditMode.Data
             MatchDefs defs = LoadDefs();
             FighterDef chomp = defs.Fighters[defs.IndexOfFighter("chomp")];
             Assert.AreEqual(3000, chomp.MaxHealth);
-            Assert.AreEqual(48, chomp.AttackRechargeTicks, "1.6 s");
+            Assert.AreEqual(60, chomp.AttackRechargeTicks, "2.0 s (D-155)");
             Assert.AreEqual(DeliveryKind.Lob, chomp.Attack.Delivery);
             Assert.AreEqual(7f, chomp.Attack.Range, 1e-5f);
             Assert.AreEqual(1.2f, chomp.Attack.AreaRadius, 1e-5f);
             Assert.AreEqual(15, chomp.Attack.AreaDelayTicks, "zone shown 0.5 s before (GDD 6)");
-            Assert.AreEqual(1100, chomp.Attack.Effects[0].Value);
+            Assert.AreEqual(750, chomp.Attack.Effects[0].Value);
 
             Assert.AreEqual(DeliveryKind.Projectile, chomp.Ult.Delivery);
             Assert.AreEqual(9f, chomp.Ult.Range, 1e-5f);
@@ -199,15 +200,15 @@ namespace Arena.Tests.EditMode.Data
         {
             MatchDefs defs = LoadDefs();
             FighterDef kora = defs.Fighters[defs.IndexOfFighter("kora")];
-            Assert.AreEqual(4200, kora.MaxHealth);
+            Assert.AreEqual(4800, kora.MaxHealth);
             Assert.AreEqual(45, kora.AttackRechargeTicks, "1.5 s");
             Assert.AreEqual(7f, kora.Attack.Range, 1e-5f);
             Assert.AreEqual(2, kora.Attack.BounceCount, "3 targets in all");
             Assert.AreEqual(EffectKind.Damage, kora.Attack.Effects[0].Kind);
-            Assert.AreEqual(600, kora.Attack.Effects[0].Value);
+            Assert.AreEqual(1000, kora.Attack.Effects[0].Value);
             Assert.AreEqual(EffectKind.Heal, kora.Attack.Effects[1].Kind);
             Assert.AreEqual(TargetFilter.Ally, kora.Attack.Effects[1].Filter);
-            Assert.AreEqual(500, kora.Attack.Effects[1].Value);
+            Assert.AreEqual(450, kora.Attack.Effects[1].Value);
 
             Assert.AreEqual(DeliveryKind.PlaceArea, kora.Ult.Delivery);
             Assert.AreEqual(AreaKind.Field, kora.Ult.PlacedArea);
