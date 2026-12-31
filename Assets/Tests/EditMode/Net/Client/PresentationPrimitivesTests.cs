@@ -38,6 +38,35 @@ namespace Arena.Tests.EditMode.Net.Client
             Assert.Greater(interp.To.Tick, interp.RenderTick);
         }
 
+        /// <summary>
+        /// The clock advances per prediction tick, and those run up to 4 % fast or slow: the world must still move at the
+        /// server's pace, not slide into constant extrapolation (or lag behind).
+        /// </summary>
+        [TestCase(0.96f)]
+        [TestCase(1.04f)]
+        public void RenderClock_FollowsTheServer_WhilePredictionRunsFastOrSlow(float predictionRate)
+        {
+            ClientMatchSettings settings = ClientMatchSettings.CreateDefault();
+            var ring = new SnapshotFrameRing();
+            var interp = new InterpolationBuffer(settings, ring);
+            double due = 0.0;
+            int extrapolated = 0, shown = 0;
+            for (int t = 0; t < 900; t++)
+            {
+                Arrive(ring, interp, t, t * TickMicros);
+                for (due += predictionRate; due >= 1.0; due -= 1.0)
+                {
+                    interp.Advance(predictionRate);
+                    interp.Sample();
+                    if (t < 300) continue;
+                    shown++;
+                    if (interp.Extrapolating) extrapolated++;
+                }
+            }
+            Assert.AreEqual(interp.NewestTick - interp.DelayTicks, interp.RenderTick, 1.05);
+            Assert.AreEqual(0, extrapolated, "of " + shown + " shown ticks");
+        }
+
         [Test]
         public void RenderClock_WithJitter_DelayGrows_ButStaysUnderTheCap()
         {

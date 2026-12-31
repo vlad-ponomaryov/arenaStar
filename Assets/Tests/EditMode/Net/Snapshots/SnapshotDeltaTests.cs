@@ -86,6 +86,23 @@ namespace Arena.Tests.EditMode.Net.Snapshots
         }
 
         [Test]
+        public void VeryLateSnapshot_DoesNotReplaceANewerView()
+        {
+            var rig = SnapshotMatchRig.Create(ModeKind.Acorns, 52);
+            var view = new ClientView(0);
+            var ring = new SnapshotFrameRing();
+            StepSimOnly(rig);
+            byte[] late = new byte[NetLimits.MaxPacketBytes];
+            int lateLength = rig.Builder.Build(rig.Sim.State, view, default, late, 0);
+            for (int t = 0; t < NetLimits.SnapshotHistory; t++) StepSimOnly(rig); // the same slot of the ring
+            int newest = rig.Sim.State.Globals.Tick;
+            int length = rig.Builder.Build(rig.Sim.State, view, default, _buffer, 0);
+            Assert.AreEqual(SnapshotDecodeStatus.Ok, Decode(_buffer, length, ring));
+            Assert.AreEqual(SnapshotDecodeStatus.Duplicate, Decode(late, lateLength, ring), "out of the history: dropped");
+            Assert.IsNotNull(ring.Get(newest), "the newest view is still there");
+        }
+
+        [Test]
         public void MissingBaseline_IsReported_KeyframeRequestResets()
         {
             var rig = SnapshotMatchRig.Create(ModeKind.Acorns, 53);

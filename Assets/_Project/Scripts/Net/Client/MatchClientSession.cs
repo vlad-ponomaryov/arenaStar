@@ -157,6 +157,7 @@ namespace Arena.Net.Client
                 _send[0] = (byte)MessageKind.ClientReady;
                 _readySent = Client.SendReliable(_send, 0, 1);
             }
+            if (_newSnapshot && Latest != null && !Clock.Started) StartClocks();
             if (_newSnapshot && Predictor != null && Latest != null)
             {
                 _newSnapshot = false;
@@ -167,6 +168,17 @@ namespace Arena.Net.Client
             if (HasEnded && Presentation != null && !Presentation.Ended) Presentation.ApplyEnded(Ended);
             if (HasEnded || !HasStart) return 0;
             return Clock.Advance(nowMicros);
+        }
+
+        /// <summary>
+        /// Starts the clocks from the newest snapshot read this frame. After a pause of the app the socket holds everything that
+        /// came meanwhile; a start from its first packet would predict (and send inputs for) ticks the server has long finished.
+        /// </summary>
+        private void StartClocks()
+        {
+            long arrival = Client.Transport.Connection.LastReceiveMicros;
+            Clock.Start(NewestServerTick, Client.RttMicros, arrival);
+            Interpolation.OnSnapshot(NewestServerTick, arrival);
         }
 
         /// <summary>
@@ -195,7 +207,7 @@ namespace Arena.Net.Client
             {
                 if (Presentation.HasState) Predictor.SetShownOthers(Presentation.State);
                 predicted = Predictor.Predict(tick, in input);
-                Interpolation.Advance();
+                Interpolation.Advance(Clock.Rate);
                 Interpolation.Sample();
                 Presentation.Build(tick, Predictor, Interpolation, Scheduler, predicted ? Predictor.Shadow.Events : null, NetStats);
             }
@@ -322,9 +334,12 @@ namespace Arena.Net.Client
                     if (frame.Header.BotControlled) BotControlledSnapshots++;
                     long rtt = Client.RttMicros;
                     long arrival = Client.Transport.Connection.LastReceiveMicros;
-                    if (!Clock.Started) Clock.Start(serverTick, rtt, arrival);
-                    else Clock.OnSnapshot(serverTick, frame.Header.InputMarginMin, rtt);
-                    Interpolation.OnSnapshot(serverTick, arrival);
+                    // Stopped clocks wait for the end of this read (StartClocks): the first packet may be the oldest of a backlog.
+                    if (Clock.Started)
+                    {
+                        Clock.OnSnapshot(serverTick, frame.Header.InputMarginMin, rtt);
+                        Interpolation.OnSnapshot(serverTick, arrival);
+                    }
                     _newSnapshot = true;
                     return true;
                 case SnapshotDecodeStatus.MissingBaseline:

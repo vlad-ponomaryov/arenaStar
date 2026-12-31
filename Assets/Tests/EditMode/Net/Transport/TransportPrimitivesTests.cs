@@ -206,6 +206,18 @@ namespace Arena.Tests.EditMode.Net.Transport
         }
 
         [Test]
+        public void RateLimiter_IPv6_OneSubscriberNetworkIsOneHost()
+        {
+            var limiter = new RateLimiter();
+            const ulong home = 0x20010DB8AAAA0001ul;
+            int allowed = 0;
+            for (ulong i = 0; i < 20; i++)
+                if (limiter.Allow(new NetAddress(home, i * 0x9E3779B97F4A7C15ul, 1000), 0, 10)) allowed++;
+            Assert.AreEqual(10, allowed, "a phone owns a whole /64: its addresses share the limit");
+            Assert.IsTrue(limiter.Allow(new NetAddress(home + 1, 1ul, 1000), 0, 10), "another /64 has its own");
+        }
+
+        [Test]
         public void NetAddress_PrivateRangesAndEndPoints()
         {
             Assert.IsTrue(NetAddress.FromIPv4(192, 168, 1, 10, 1).IsPrivate);

@@ -19,11 +19,12 @@ namespace Arena.Net.Transport
         public long RejectedCount { get; private set; }
 
         /// <summary>
-        /// One packet from the host of <paramref name="from"/>; false — over <paramref name="perMinute"/> (drop silently).
+        /// One packet from the <see cref="NetAddress.Subscriber"/> of <paramref name="address"/>; false — over <paramref name="perMinute"/> (drop silently).
         /// The bucket is scaled to tokens per second × 60 so that the rate per minute stays an integer.
         /// </summary>
-        public bool Allow(in NetAddress from, long nowMicros, int perMinute)
+        public bool Allow(in NetAddress address, long nowMicros, int perMinute)
         {
+            NetAddress from = address.Subscriber;
             int mask = NetLimits.HandshakeIpTableSize - 1;
             int start = from.HostHash() & mask;
             int victim = start;
@@ -48,7 +49,7 @@ namespace Arena.Net.Transport
             {
                 slot = victim;
                 _used[slot] = true;
-                _hosts[slot] = new NetAddress(from.High, from.Low, 0);
+                _hosts[slot] = from;
                 _buckets[slot].Reset();
             }
             _lastSeen[slot] = nowMicros;

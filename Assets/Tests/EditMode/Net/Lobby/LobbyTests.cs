@@ -212,6 +212,18 @@ namespace Arena.Tests.EditMode.Net.Lobby
             Assert.AreEqual(0, rig.Matchmaker.QueueOf(ModeKind.Acorns).Count);
         }
 
+        /// <summary>A match was found, but the server went away before it began: the search ends with an error, not in endless waiting.</summary>
+        [Test]
+        public void ServerGone_AfterMatchAssigned_BeforeTheStart_SearchFails()
+        {
+            var rig = new LobbyRig();
+            LobbyTestClient c = rig.AddSearching(1, ModeKind.Acorns)[0];
+            Assert.IsTrue(rig.RunUntil(() => c.Lobby.State == LobbyState.Assigned, 20f), "a match was found");
+            c.Session.Leave();
+            rig.Node.Transport.Disconnect(rig.Node.Transport.Connections.ActiveAt(0), DisconnectReason.ServerShutdown);
+            Assert.IsTrue(rig.RunUntil(() => c.Lobby.State == LobbyState.Failed, 3f), "state " + c.Lobby.State);
+        }
+
         [Test]
         public void AcornsAndLastBeast_AssembleInParallel()
         {

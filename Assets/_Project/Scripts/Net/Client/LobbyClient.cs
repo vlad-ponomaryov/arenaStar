@@ -97,6 +97,10 @@ namespace Arena.Net.Client
                 _joinPending = false;
                 State = LobbyState.Failed;
             }
+            // The match was found, but its connection is gone and will not come back by itself: do not wait for MatchStart forever.
+            if (State == LobbyState.Assigned && Client.Transport.State == ClientState.Disconnected
+                && Client.ReconnectState != ReconnectState.Waiting && Client.ReconnectState != ReconnectState.Connecting)
+                State = LobbyState.Failed;
         }
 
         private void TrySendJoin()

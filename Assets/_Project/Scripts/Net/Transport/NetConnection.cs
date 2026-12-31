@@ -237,7 +237,8 @@ namespace Arena.Net.Transport
                 ushort seq = (ushort)(header.Ack - i);
                 if (!Acks.TryAcknowledge(seq, out long sentAt)) continue;
                 PacketsAcked++;
-                if (i == 0) Rtt.AddSample(nowMicros - sentAt - (long)header.AckDelay * NetProtocol.AckDelayUnitMicros);
+                // A full AckDelay means "waited 63.75 ms or longer": the true wait is unknown, so the time says nothing about the path.
+                if (i == 0 && header.AckDelay < byte.MaxValue) Rtt.AddSample(nowMicros - sentAt - (long)header.AckDelay * NetProtocol.AckDelayUnitMicros);
                 Reliable.OnPacketAcked(seq);
                 handler?.OnPacketAcked(Index, seq);
             }

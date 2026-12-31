@@ -51,6 +51,12 @@ namespace Arena.Net.Transport
         /// <summary>Same host (address without the port): the per-IP limiter key.</summary>
         public bool SameHost(in NetAddress other) => High == other.High && Low == other.Low;
 
+        /// <summary>
+        /// Who is behind the address, for limits per client: an IPv4 address itself, of an IPv6 address the /64 — providers give a
+        /// whole one to every phone or home, so a single device can send from any address in it.
+        /// </summary>
+        public NetAddress Subscriber => IsIPv4 ? new NetAddress(High, Low, 0) : new NetAddress(High, 0ul, 0);
+
         public int HostHash()
         {
             ulong h = High * 0x9E3779B97F4A7C15ul ^ Low;
