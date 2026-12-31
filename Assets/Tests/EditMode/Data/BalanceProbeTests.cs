@@ -12,7 +12,7 @@ namespace Arena.Tests.EditMode.Data
     /// <summary>
     /// Balance targets of GDD §6 on the seeded fighters (S2.12, D-061): time to defeat each fighter with continuous hits
     /// (target 3–4 s; soft check 2–6 s on the average over all defenders, every pair must end) and ults charged in 30 s of
-    /// active fight (target 1–2; soft check 0.8–3). Kora (support, GDD numbers) is outside the kill-time range — Q-011.
+    /// active fight (target 1–2; soft check 0.8–3). A fresh fighter with all charges needs at least a second for anyone (D-155).
     /// </summary>
     public sealed class BalanceProbeTests
     {
@@ -21,8 +21,8 @@ namespace Arena.Tests.EditMode.Data
         private const float SoftUltMin = 0.8f;
         private const float SoftUltMax = 3f;
 
-        /// <summary>Fighters whose kill time is outside the soft range by GDD numbers (support role) — Q-011.</summary>
-        private static readonly string[] KillTimeExceptions = { "kora" };
+        /// <summary>Fighters whose kill time may be outside the soft range: the thrower hits several targets at once and over walls (D-155).</summary>
+        private static readonly string[] KillTimeExceptions = { "chomp" };
 
         private static BalanceProbeSettings Settings() => new BalanceProbeSettings
         {
@@ -61,7 +61,7 @@ namespace Arena.Tests.EditMode.Data
                 bool exception = System.Array.IndexOf(KillTimeExceptions, defs.Fighters[a].Id) >= 0;
                 if (!exception && (average < SoftKillMin || average > SoftKillMax))
                     failures.Append(defs.Fighters[a].Id).Append(" average ").Append(average.ToString("0.00")).Append("; ");
-                if (exception) Assert.Greater(average, SoftKillMax, defs.Fighters[a].Id + " is back in range: drop the exception and Q-011");
+                if (exception) Assert.Greater(average, SoftKillMax, defs.Fighters[a].Id + " is back in range: drop the exception");
             }
             TestContext.WriteLine(table.ToString());
             UnityEngine.Debug.Log(table.ToString());
@@ -71,13 +71,14 @@ namespace Arena.Tests.EditMode.Data
         /// <summary>Melee fighters whose stored charges must not defeat anyone almost at once (D-149: Kovach's burst).</summary>
         private static readonly string[] HeavySwingFighters = { "bruno" };
         private const float MinBurstKillSeconds = 1.7f;
+        private const float MinAnyBurstKillSeconds = 1f;
 
         /// <summary>
         /// Burst kill time (D-149): the attacker starts with all its charges and presses whenever it can. Logs the whole table;
         /// the heavy swingers need at least <see cref="MinBurstKillSeconds"/> against every fighter.
         /// </summary>
         [Test]
-        public void BurstKillTimes_HeavySwingersAreNotInstant()
+        public void BurstKillTimes_NobodyKillsAtOnce()
         {
             MatchDefs defs = LoadDefs();
             BalanceProbeSettings s = Settings();
@@ -93,14 +94,14 @@ namespace Arena.Tests.EditMode.Data
                 {
                     float seconds = BalanceProbe.KillSeconds(defs, a, d, s);
                     table.Append(' ').Append(defs.Fighters[d].Id).Append(' ').Append(seconds.ToString("0.00"));
-                    if (heavy && seconds < MinBurstKillSeconds)
+                    if (seconds < (heavy ? MinBurstKillSeconds : MinAnyBurstKillSeconds))
                         failures.Append(defs.Fighters[a].Id).Append('→').Append(defs.Fighters[d].Id).Append(' ').Append(seconds.ToString("0.00")).Append("; ");
                 }
                 table.Append('\n');
             }
             TestContext.WriteLine(table.ToString());
             UnityEngine.Debug.Log(table.ToString());
-            Assert.AreEqual(string.Empty, failures.ToString(), "burst kill faster than " + MinBurstKillSeconds + " s");
+            Assert.AreEqual(string.Empty, failures.ToString(), "burst kill faster than " + MinAnyBurstKillSeconds + " s (heavy swing: " + MinBurstKillSeconds + " s)");
         }
 
         [Test]

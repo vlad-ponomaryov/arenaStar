@@ -540,7 +540,9 @@ namespace Arena.Editor.Data
         // Pix full set (GDD §6): ult "Downpour" — fan of 10 drops, 8 cells, 400 each, light knockback; trick "Roll" — dash
         // 3 cells along movement; talent "Tailwind" — +10 % speed while the ult is charged. PROTO: fan angle, knockback,
         // roll speed, ult charge.
-        private const int PixUltCharge = 7600;      // PROTO ≈ 5 full bursts hitting (4 × 380 × 5)
+        private const int PixUltCharge = 8000;      // D-155 ≈ 4.5 full bursts hitting (4 × 450)
+        private const int PixDropDamage = 450;
+        private const float PixBurstRecovery = 0.2f;
         private const int PixUltDrops = 10;
         private const float PixUltSpread = 50f;     // PROTO
         private const int PixUltDamage = 400;
@@ -568,15 +570,16 @@ namespace Arena.Editor.Data
         private const int BrunoTalentHealthPercent = 40;
         private const int BrunoTalentDamagePercent = 15;
 
-        // Chomp full set (GDD §6): attack — pine-cone bomb lobbed over walls up to 7 cells, blast r 1.2, 1100, the zone shows
+        // Chomp full set (GDD §6): attack — pine-cone bomb lobbed over walls up to 7 cells, blast r 1.2, the zone shows
         // 0.5 s before (= the flight time); ult "Log Roll" — log along a line 9 cells, 1600, knockback 2 cells, passes through
         // everyone, breaks walls; trick "Mine" — 900 when stepped on, lasts 10 s; talent "Big Boom" — area radius +20 %.
         // PROTO: log speed/width/push time, mine radius, ult charge (D-060).
         private const float ChompLobRange = 7f;
         private const float ChompBlastRadius = 1.2f;
         private const float ChompLobFlight = 0.5f;
-        private const int ChompBombDamage = 1100;
-        private const int ChompUltCharge = 6600;    // PROTO ≈ 6 bombs hitting (6 × 1100)
+        private const int ChompBombDamage = 750;    // D-155 (was 1100): bombs hit several at once
+        private const float ChompLobRecovery = 0.5f;
+        private const int ChompUltCharge = 6000;    // D-155 ≈ 8 bombs hitting (8 × 750)
         private const float ChompLogRange = 9f;
         private const float ChompLogSpeed = 10f;    // PROTO: 9 cells in 0.9 s
         private const float ChompLogRadius = 0.6f;  // PROTO: a log ~1.2 cells wide
@@ -588,15 +591,16 @@ namespace Arena.Editor.Data
         private const int ChompMineDamage = 900;
         private const int ChompTalentRadiusPercent = 20;
 
-        // Kora full set (GDD §6): attack — tea cup bouncing up to 3 targets, −600 enemies / +500 allies, 7 cells; ult "Dome" —
+        // Kora full set (GDD §6): attack — tea cup bouncing up to 3 targets, −1000 enemies / +450 allies, 7 cells; ult "Dome" —
         // r 2.5 for 3 s, blocks projectiles from outside, allies inside restore 1000 in all; trick "Brew" — instant +1200 to self
         // and allies within 3; talent "Herbal Blend" — allies within 3 start regenerating after 2 s instead of 3.
         // PROTO: bounce radius, dome pulse interval, ult charge (D-060).
         private const int KoraBounces = 2;           // 3 targets in all
         private const float KoraBounceRange = 3f;    // PROTO
-        private const int KoraCupDamage = 600;
-        private const int KoraCupHeal = 500;
-        private const int KoraUltCharge = 4800;      // PROTO ≈ 8 enemy hits (8 × 600); bounces hit several
+        private const int KoraCupDamage = 1000;      // D-155 (was 600)
+        private const int KoraCupHeal = 450;
+        private const float KoraCupRecovery = 0.5f;
+        private const int KoraUltCharge = 7200;      // D-155 ≈ 7 enemy hits (7 × 1000); bounces hit several
         private const float KoraDomeRadius = 2.5f;
         private const float KoraDomeSeconds = 3f;
         private const float KoraDomePulse = 0.5f;    // PROTO: 6 pulses of ~167
@@ -613,8 +617,9 @@ namespace Arena.Editor.Data
         private const int NovaPierce = 1;
         private const int NovaPierceFalloff = 50;
         private const int NovaConeDamage = 1500;
+        private const float NovaShotRecovery = 0.8f; // D-155: the 3 stored charges no longer land within 0.4 s
         private const float NovaMarkSeconds = 4f;
-        private const int NovaUltCharge = 9000;      // PROTO ≈ 1.6 ults in 30 s at 50 % hits (BalanceProbe, D-061)
+        private const int NovaUltCharge = 8400;      // D-155
         private const float NovaRevealSeconds = 5f;
         private const int NovaBoostPercent = 30;
         private const int NovaBoostShots = 3;
@@ -623,7 +628,7 @@ namespace Arena.Editor.Data
         private const float NovaFlapPushTime = 0.3f; // PROTO: 3 cells in 0.3 s
         private const int NovaTalentDamagePercent = 20;
 
-        // Vex full set (GDD §6): attack — two claw strikes of 520 (1.8 cells); ult "Hook" — 7 cells, wall: pulls Vex to it,
+        // Vex full set (GDD §6): attack — two claw strikes of 540 (1.8 cells); ult "Hook" — 7 cells, wall: pulls Vex to it,
         // enemy: pulls Vex to it, 800 and −30 % speed for 1 s; trick "Smoke" — 1.5 s invisible; talent "Agility" — a defeat
         // refills all attack charges. PROTO: hook flight / pull speed, hook radius, ult charge (D-061).
         private const float VexHookRange = 7f;
@@ -633,7 +638,9 @@ namespace Arena.Editor.Data
         private const int VexHookDamage = 800;
         private const int VexHookSlowPercent = 30;
         private const float VexHookSlowSeconds = 1f;
-        private const int VexUltCharge = 10400;      // PROTO ≈ 1.7 ults in 30 s at 50 % hits (BalanceProbe, D-061)
+        private const int VexClawDamage = 540;
+        private const float VexClawRecovery = 0.3f;  // D-155
+        private const int VexUltCharge = 10800;      // D-155
         private const float VexSmokeSeconds = 1.5f;
 
         // Camera (GDD §5.5: ~55°); the rest PROTO (D-013).
@@ -789,13 +796,13 @@ namespace Arena.Editor.Data
 
             FighterConfig[] fighters =
             {
-                //                     id       HP    speed               radius         recharge  attack (range, damage — GDD §6)
-                SeedFighter("pix",   3400, SpeedClass.Normal, RadiusDefault, 1.4f, Projectile(8f, PixDropSpeed, PixDropRadius, 0, PixBurstCount, PixBurstInterval, 380)),
-                SeedFighter("bruno", 5600, SpeedClass.Normal, RadiusLarge,   1.1f, Cone(2.5f, BrunoConeAngle, 1, 0f, BrunoSwingDamage)),
-                SeedFighter("chomp", 3000, SpeedClass.Normal, RadiusDefault, 1.6f, ChompBomb()),
-                SeedFighter("kora",  4200, SpeedClass.Slow,   RadiusMedium,  1.5f, KoraCup()),
-                SeedFighter("nova",  2600, SpeedClass.Normal, RadiusDefault, 2.0f, NovaCone()),
-                SeedFighter("vex",   3600, SpeedClass.Fast,   RadiusDefault, 0.9f, Cone(1.8f, VexClawAngle, VexClawHits, VexClawInterval, 520))
+                //                     id       HP    speed               radius         recharge  attack (health, damage and pauses: D-155)
+                SeedFighter("pix",   3900, SpeedClass.Normal, RadiusDefault, 1.4f, Projectile(8f, PixDropSpeed, PixDropRadius, 0, PixBurstCount, PixBurstInterval, PixDropDamage)),
+                SeedFighter("bruno", 5000, SpeedClass.Normal, RadiusLarge,   1.1f, Cone(2.5f, BrunoConeAngle, 1, 0f, BrunoSwingDamage)),
+                SeedFighter("chomp", 3000, SpeedClass.Normal, RadiusDefault, 2.0f, ChompBomb()),
+                SeedFighter("kora",  4800, SpeedClass.Slow,   RadiusMedium,  1.5f, KoraCup()),
+                SeedFighter("nova",  3200, SpeedClass.Normal, RadiusDefault, 2.0f, NovaCone()),
+                SeedFighter("vex",   3800, SpeedClass.Fast,   RadiusDefault, 0.9f, Cone(1.8f, VexClawAngle, VexClawHits, VexClawInterval, VexClawDamage))
             };
 
             SeedPixAbilities(fighters[0]);
@@ -1341,6 +1348,7 @@ namespace Arena.Editor.Data
 
         private static void SeedPixAbilities(FighterConfig c)
         {
+            c.Attack.RecoverySeconds = PixBurstRecovery;
             c.UltChargeRequired = PixUltCharge;
             c.Ult = new AbilityConfig
             {
@@ -1414,6 +1422,7 @@ namespace Arena.Editor.Data
 
         private static void SeedChompAbilities(FighterConfig c)
         {
+            c.Attack.RecoverySeconds = ChompLobRecovery;
             c.UltChargeRequired = ChompUltCharge;
             c.Ult = new AbilityConfig
             {
@@ -1441,6 +1450,7 @@ namespace Arena.Editor.Data
 
         private static void SeedKoraAbilities(FighterConfig c)
         {
+            c.Attack.RecoverySeconds = KoraCupRecovery;
             c.UltChargeRequired = KoraUltCharge;
             c.Ult = new AbilityConfig
             {
@@ -1475,6 +1485,7 @@ namespace Arena.Editor.Data
 
         private static void SeedNovaAbilities(FighterConfig c)
         {
+            c.Attack.RecoverySeconds = NovaShotRecovery;
             c.UltChargeRequired = NovaUltCharge;
             c.Ult = new AbilityConfig
             {
@@ -1500,6 +1511,7 @@ namespace Arena.Editor.Data
 
         private static void SeedVexAbilities(FighterConfig c)
         {
+            c.Attack.RecoverySeconds = VexClawRecovery;
             c.UltChargeRequired = VexUltCharge;
             c.Ult = new AbilityConfig
             {
