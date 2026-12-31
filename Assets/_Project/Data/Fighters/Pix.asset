@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Arena.Data::Arena.Data.FighterConfig
   Id: pix
   NameKey: fighter.pix.name
-  MaxHealth: 3400
+  MaxHealth: 3900
   Speed: 1
   Radius: 0.45
   AttackRechargeSeconds: 1.4
@@ -34,7 +34,7 @@ MonoBehaviour:
     ConeAngleDegrees: 0
     BurstCount: 4
     BurstIntervalSeconds: 0.1
-    RecoverySeconds: 0
+    RecoverySeconds: 0.2
     DashDistance: 0
     DashSpeed: 0
     BreaksWalls: 0
@@ -50,11 +50,11 @@ MonoBehaviour:
     Effects:
     - Kind: 1
       Filter: 1
-      Value: 380
+      Value: 450
       DurationSeconds: 0
       Distance: 0
       Count: 0
-  UltChargeRequired: 7600
+  UltChargeRequired: 8000
   Ult:
     Delivery: 1
     Range: 8

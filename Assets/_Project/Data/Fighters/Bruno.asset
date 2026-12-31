@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Arena.Data::Arena.Data.FighterConfig
   Id: bruno
   NameKey: fighter.bruno.name
-  MaxHealth: 5600
+  MaxHealth: 5000
   Speed: 1
   Radius: 0.55
   AttackRechargeSeconds: 1.1

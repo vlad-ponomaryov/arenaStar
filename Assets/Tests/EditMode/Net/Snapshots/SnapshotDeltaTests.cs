@@ -125,7 +125,7 @@ namespace Arena.Tests.EditMode.Net.Snapshots
         public void SmallBudget_CutsSnapshots_ViewsStayExact_AndCatchUp()
         {
             SnapshotSettings settings = SnapshotSettings.CreateDefault();
-            settings.MaxSnapshotBytes = 160;
+            settings.MaxSnapshotBytes = 130;
             // Glade: its bots meet within the first 30 s, so the small budget is exceeded (Snow Valley, D-141, is quieter early).
             var rig = SnapshotMatchRig.Create(ModeKind.Acorns, 54, settings, 1, GladeMapId);
             rig.AckDelayTicks = 2;

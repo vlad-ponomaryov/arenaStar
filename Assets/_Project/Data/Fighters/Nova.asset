@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Arena.Data::Arena.Data.FighterConfig
   Id: nova
   NameKey: fighter.nova.name
-  MaxHealth: 2600
+  MaxHealth: 3200
   Speed: 1
   Radius: 0.45
   AttackRechargeSeconds: 2
@@ -34,7 +34,7 @@ MonoBehaviour:
     ConeAngleDegrees: 0
     BurstCount: 1
     BurstIntervalSeconds: 0
-    RecoverySeconds: 0
+    RecoverySeconds: 0.8
     DashDistance: 0
     DashSpeed: 0
     BreaksWalls: 0
@@ -60,7 +60,7 @@ MonoBehaviour:
       DurationSeconds: 4
       Distance: 0
       Count: 0
-  UltChargeRequired: 9000
+  UltChargeRequired: 8400
   Ult:
     Delivery: 5
     Range: 0

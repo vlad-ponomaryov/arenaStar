@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Arena.Data::Arena.Data.FighterConfig
   Id: vex
   NameKey: fighter.vex.name
-  MaxHealth: 3600
+  MaxHealth: 3800
   Speed: 2
   Radius: 0.45
   AttackRechargeSeconds: 0.9
@@ -34,7 +34,7 @@ MonoBehaviour:
     ConeAngleDegrees: 90
     BurstCount: 2
     BurstIntervalSeconds: 0.15
-    RecoverySeconds: 0
+    RecoverySeconds: 0.3
     DashDistance: 0
     DashSpeed: 0
     BreaksWalls: 0
@@ -50,11 +50,11 @@ MonoBehaviour:
     Effects:
     - Kind: 1
       Filter: 1
-      Value: 520
+      Value: 540
       DurationSeconds: 0
       Distance: 0
       Count: 0
-  UltChargeRequired: 10400
+  UltChargeRequired: 10800
   Ult:
     Delivery: 8
     Range: 7

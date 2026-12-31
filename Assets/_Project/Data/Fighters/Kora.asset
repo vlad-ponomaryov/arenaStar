@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Arena.Data::Arena.Data.FighterConfig
   Id: kora
   NameKey: fighter.kora.name
-  MaxHealth: 4200
+  MaxHealth: 4800
   Speed: 0
   Radius: 0.5
   AttackRechargeSeconds: 1.5
@@ -34,7 +34,7 @@ MonoBehaviour:
     ConeAngleDegrees: 0
     BurstCount: 1
     BurstIntervalSeconds: 0
-    RecoverySeconds: 0
+    RecoverySeconds: 0.5
     DashDistance: 0
     DashSpeed: 0
     BreaksWalls: 0
@@ -50,17 +50,17 @@ MonoBehaviour:
     Effects:
     - Kind: 1
       Filter: 1
-      Value: 600
+      Value: 1000
       DurationSeconds: 0
       Distance: 0
       Count: 0
     - Kind: 2
       Filter: 2
-      Value: 500
+      Value: 450
       DurationSeconds: 0
       Distance: 0
       Count: 0
-  UltChargeRequired: 4800
+  UltChargeRequired: 7200
   Ult:
     Delivery: 7
     Range: 0
