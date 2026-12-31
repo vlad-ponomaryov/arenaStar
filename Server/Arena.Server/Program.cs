@@ -14,9 +14,10 @@ namespace Arena.Server
     /// <item><c>Arena.Server [--config path]</c> — run the server (default config: <c>config/server.json</c> next to the dll;
     /// missing — the defaults of §13); Ctrl+C / SIGTERM drain it (§5.3), a second one stops at once.</item>
     /// <item><c>--print-config [--config path]</c> — the effective config as JSON.</item>
+    /// <item><c>--check host[:port]</c> — play a few seconds on that server as a client (<see cref="RemoteCheck"/>).</item>
     /// <item><c>--version</c>; <c>--selftest [--match-seconds N]</c> (§11.2).</item>
     /// </list>
-    /// Exit codes: 0 ok, 1 self-test failed, 2 bad arguments, 3 content pack missing or broken, 4 bad config or the port is
+    /// Exit codes: 0 ok, 1 self-test or check failed, 2 bad arguments, 3 content pack missing or broken, 4 bad config or the port is
     /// busy, 5 the game loop crashed.
     /// </summary>
     public static class Program
@@ -31,7 +32,7 @@ namespace Arena.Server
         public const string DefaultConfigRelativePath = "config/server.json";
 
         private const string Usage =
-            "Usage: Arena.Server [--config <server.json>] | --print-config [--config <server.json>] | --version | --selftest [--match-seconds <N>]";
+            "Usage: Arena.Server [--config <server.json>] | --print-config [--config <server.json>] | --version | --selftest [--match-seconds <N>] | --check <host[:port]>";
 
         public static int Main(string[] args)
         {
@@ -41,7 +42,7 @@ namespace Arena.Server
             Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
             Thread.CurrentThread.CurrentUICulture = CultureInfo.InvariantCulture;
 
-            if (!ParseArgs(args, out string mode, out string configPath, out float matchSeconds, out string argError))
+            if (!ParseArgs(args, out string mode, out string configPath, out float matchSeconds, out string checkTarget, out string argError))
             {
                 Console.WriteLine(argError);
                 Console.WriteLine(Usage);
@@ -68,6 +69,8 @@ namespace Arena.Server
                 case "selftest":
                     Console.WriteLine(VersionLine(content));
                     return SelfTest.Run(Console.Out, content, matchSeconds) ? ExitOk : ExitSelfTestFailed;
+                case "check":
+                    return RemoteCheck.Run(Console.Out, content, checkTarget) ? ExitOk : ExitSelfTestFailed;
                 case "print-config":
                 {
                     ServerConfig config = LoadConfig(configPath, null, out string error);
@@ -84,10 +87,12 @@ namespace Arena.Server
             }
         }
 
-        private static bool ParseArgs(string[] args, out string mode, out string configPath, out float matchSeconds, out string error)
+        private static bool ParseArgs(string[] args, out string mode, out string configPath, out float matchSeconds, out string checkTarget,
+            out string error)
         {
             mode = "run";
             configPath = null;
+            checkTarget = null;
             matchSeconds = HostSelfTest.DefaultMatchSeconds;
             error = null;
             for (int i = 0; i < args.Length; i++)
@@ -103,6 +108,15 @@ namespace Arena.Server
                         break;
                     case "--print-config":
                         mode = "print-config";
+                        break;
+                    case "--check":
+                        if (i + 1 >= args.Length)
+                        {
+                            error = "--check needs a server address";
+                            return false;
+                        }
+                        mode = "check";
+                        checkTarget = args[++i];
                         break;
                     case "--config":
                         if (i + 1 >= args.Length)

@@ -16,5 +16,7 @@
     <None Include="$(MSBuildThisFileDirectory)..\..\Assets\_Project\Data\Net\ArenaContent.bytes" Link="ArenaContent.bytes" CopyToOutputDirectory="PreserveNewest" />
     <!-- Settings (Server-Spec 5.5): config/server.json next to the dll is the default config. -->
     <None Include="$(MSBuildThisFileDirectory)..\config\server.json" Link="config\server.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- "dotnet publish" gives a complete package for a VPS (Server/deploy/README.md). -->
+    <None Include="$(MSBuildThisFileDirectory)..\deploy\install.sh;$(MSBuildThisFileDirectory)..\deploy\arena-server.service" CopyToPublishDirectory="PreserveNewest" LinkBase="" />
   </ItemGroup>
 </Project>
