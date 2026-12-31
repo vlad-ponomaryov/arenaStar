@@ -34,6 +34,7 @@ MonoBehaviour:
     ConeAngleDegrees: 90
     BurstCount: 1
     BurstIntervalSeconds: 0
+    RecoverySeconds: 0.9
     DashDistance: 0
     DashSpeed: 0
     BreaksWalls: 0
@@ -49,11 +50,11 @@ MonoBehaviour:
     Effects:
     - Kind: 1
       Filter: 1
-      Value: 1200
+      Value: 1000
       DurationSeconds: 0
       Distance: 0
       Count: 0
-  UltChargeRequired: 7200
+  UltChargeRequired: 6000
   Ult:
     Delivery: 3
     Range: 6
@@ -70,6 +71,7 @@ MonoBehaviour:
     ConeAngleDegrees: 0
     BurstCount: 1
     BurstIntervalSeconds: 0
+    RecoverySeconds: 0
     DashDistance: 6
     DashSpeed: 15
     BreaksWalls: 1
@@ -117,6 +119,7 @@ MonoBehaviour:
     ConeAngleDegrees: 0
     BurstCount: 1
     BurstIntervalSeconds: 0
+    RecoverySeconds: 0
     DashDistance: 0
     DashSpeed: 0
     BreaksWalls: 0

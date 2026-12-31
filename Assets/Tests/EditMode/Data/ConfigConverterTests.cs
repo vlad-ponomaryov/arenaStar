@@ -46,7 +46,8 @@ namespace Arena.Tests.EditMode.Data
             Assert.AreEqual(DeliveryKind.MeleeCone, bruno.Attack.Delivery);
             Assert.AreEqual(90f, bruno.Attack.ConeAngleDegrees, 1e-5f);
             Assert.AreEqual(2.5f, bruno.AttackRange, 1e-5f);
-            Assert.AreEqual(1200, bruno.Attack.Effects[0].Value);
+            Assert.AreEqual(1000, bruno.Attack.Effects[0].Value, "D-149");
+            Assert.AreEqual(27, bruno.Attack.RecoveryTicks, "0.9 s between swings (D-149)");
         }
 
         [Test]

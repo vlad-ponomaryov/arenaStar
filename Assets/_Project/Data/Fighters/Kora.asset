@@ -34,6 +34,7 @@ MonoBehaviour:
     ConeAngleDegrees: 0
     BurstCount: 1
     BurstIntervalSeconds: 0
+    RecoverySeconds: 0
     DashDistance: 0
     DashSpeed: 0
     BreaksWalls: 0
@@ -76,6 +77,7 @@ MonoBehaviour:
     ConeAngleDegrees: 0
     BurstCount: 1
     BurstIntervalSeconds: 0
+    RecoverySeconds: 0
     DashDistance: 0
     DashSpeed: 0
     BreaksWalls: 0
@@ -111,6 +113,7 @@ MonoBehaviour:
     ConeAngleDegrees: 0
     BurstCount: 1
     BurstIntervalSeconds: 0
+    RecoverySeconds: 0
     DashDistance: 0
     DashSpeed: 0
     BreaksWalls: 0

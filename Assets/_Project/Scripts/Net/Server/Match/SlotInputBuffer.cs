@@ -11,8 +11,9 @@ namespace Arena.Net.Server.Match
     /// up to <c>MissingInputRepeatTicks</c>, then a zero input.</item>
     /// <item>A late copy (t &lt; T) of a tick that was simulated without a real input loses its movement, but its presses (attack,
     /// ult, trick with their aim and <c>AutoAim</c>) go to a queue of <see cref="NetLimits.MaxPendingPresses"/> and are applied
-    /// at the next tick where they make a rising edge: the button was not in the previously applied tick and the tick has no
-    /// other aimed press (one <c>PlayerInput.Aim</c>; attack before ult, as the input collector does). Presses are not lost (D-006).
+    /// at the next tick where they make a rising edge: the button is neither in the previously applied tick nor in the already
+    /// received input of the next one (its press would be swallowed), and the tick has no other aimed press (one
+    /// <c>PlayerInput.Aim</c>; attack before ult, as the input collector does). Presses are not lost (D-006).
     /// A carried aimed press keeps its <c>ViewDelayTicks</c> plus the ticks it was carried — the player saw the targets that long
     /// ago (lag compensation, S3.13; the room limits the value afterwards).</item>
     /// <item>Countdown ticks (&lt; 0) are <see cref="Skip"/>ped: accepted for the margin, never applied (§2.3).</item>
@@ -240,6 +241,12 @@ namespace Arena.Net.Server.Match
             PressesCarried++;
         }
 
+        private InputButtons ReceivedButtons(int tick)
+        {
+            int i = tick & Mask;
+            return _tick[i] == tick && _state[i] == InputTickState.Received ? _input[i].Buttons : InputButtons.None;
+        }
+
         private void ApplyPending(ref PlayerInput input, int tick)
         {
             const InputButtons aimed = InputButtons.Attack | InputButtons.Ult;
@@ -249,7 +256,9 @@ namespace Arena.Net.Server.Match
             {
                 PendingPress p = _pending[k];
                 InputButtons button = p.Button;
-                bool edge = (input.Buttons & button) == 0 && (_lastAppliedButtons & button) == 0;
+                // Pressed now, the button would be down when the player's own press of the next tick (already here) comes: that
+                // press would make no edge and be lost, so the late one waits for a free pair of ticks.
+                bool edge = ((input.Buttons | _lastAppliedButtons | ReceivedButtons(tick + 1)) & button) == 0;
                 if (p.IsAimed && aimTaken) edge = false;
                 if (!edge)
                 {

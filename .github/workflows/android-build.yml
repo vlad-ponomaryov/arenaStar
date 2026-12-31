@@ -1,5 +1,6 @@
-# GameCI: EditMode tests + Android APK build. Not pushed yet (no remote) - see Docs/Questions.md Q-007.
-# Required repository secrets: UNITY_LICENSE (contents of the .ulf / entitlement license), UNITY_EMAIL, UNITY_PASSWORD.
+# GameCI: EditMode tests + Android APK build (Docs/Questions.md Q-007).
+# Needs the repository secrets of a Unity license: UNITY_EMAIL and UNITY_PASSWORD (Personal), or UNITY_LICENSE (.ulf).
+# Without them the jobs are skipped, not failed; Server checks (server-checks.yml) runs in any case.
 name: Android build
 
 on:
@@ -12,8 +13,23 @@ env:
   UNITY_VERSION: 6000.3.26f1
 
 jobs:
+  license:
+    name: Unity license
+    runs-on: ubuntu-latest
+    outputs:
+      present: ${{ steps.check.outputs.present }}
+    steps:
+      - id: check
+        env:
+          PRESENT: ${{ secrets.UNITY_LICENSE != '' || secrets.UNITY_EMAIL != '' }}
+        run: |
+          echo "present=$PRESENT" >> "$GITHUB_OUTPUT"
+          if [ "$PRESENT" != true ]; then echo "::notice::No Unity license secrets: tests in Unity and the APK are skipped"; fi
+
   test:
     name: EditMode tests
+    needs: license
+    if: needs.license.outputs.present == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
