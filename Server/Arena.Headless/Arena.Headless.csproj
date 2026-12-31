@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Seeder, content pack export and engine-free EditMode tests without the Unity editor (Server/Arena.Headless/README.md).
+    The game sources and tests are linked, not copied; Stubs/ holds the few UnityEngine / UnityEditor / NUnit types they touch.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Arena.Headless</RootNamespace>
+    <AssemblyName>Arena.Headless</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <!-- Allocation tests measure the steady state: no background re-JIT in the middle of a measurement. -->
+    <TieredCompilation>false</TieredCompilation>
+    <Editor>$(MSBuildThisFileDirectory)..\..\Assets\_Project\Editor\</Editor>
+    <Tests>$(MSBuildThisFileDirectory)..\..\Assets\Tests\EditMode\</Tests>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Arena.Shared\Arena.Shared.csproj" />
+    <Compile Include="*.cs;Stubs\*.cs" />
+    <Compile Include="$(ArenaScripts)Data\**\*.cs" LinkBase="Data" />
+    <Compile Include="$(Editor)Data\DataSeeder.cs" LinkBase="Editor" />
+    <Compile Include="$(Editor)Net\ContentPackExporter.cs" LinkBase="Editor" />
+    <Compile Include="$(Tests)Core\**\*.cs;$(Tests)Bots\**\*.cs;$(Tests)Net\**\*.cs;$(Tests)Data\**\*.cs" LinkBase="Tests" />
+    <!-- The saved rejoin ticket (RejoinTests): engine-free classes of the client assemblies. -->
+    <Compile Include="$(ArenaScripts)Online\RejoinStore.cs;$(ArenaScripts)Online\RejoinTicket.cs" LinkBase="Client" />
+    <Compile Include="$(ArenaScripts)Gameplay\Settings\IKeyValueStore.cs;$(ArenaScripts)Gameplay\Settings\MemoryKeyValueStore.cs" LinkBase="Client" />
+    <!-- These build meshes and views of the map or check the asset database itself: they need the engine. -->
+    <Compile Remove="$(Tests)Data\SnowValleyAcornsMapTests.cs;$(Tests)Data\SnowValleyLbMapTests.cs;$(Tests)Data\DataSeederTests.cs" />
+  </ItemGroup>
+</Project>

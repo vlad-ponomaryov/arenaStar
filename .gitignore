@@ -54,3 +54,6 @@ Server/**/obj/
 # Playwright MCP scratch output (snapshots, console logs)
 .playwright-mcp/
 __pycache__/
+
+# Local build output of the .NET projects (Server/Arena.Headless/README.md)
+/out/
