@@ -20,7 +20,7 @@ namespace Arena.Net.Server.Match
     /// snapshots of the tick-0 state, inputs accepted but not applied, the simulation stands) → <see cref="MatchPhase.Running"/>
     /// (from T = 0: player inputs from <see cref="SlotInputBuffer"/>s → bots for fill and taken-over slots → input log →
     /// <c>MatchSimulation.Tick</c> → snapshot capture → snapshots) → <see cref="MatchPhase.Ended"/> (<c>MatchEnded</c> to
-    /// everyone, the room lingers) → <see cref="MatchPhase.Closed"/>.
+    /// everyone, the room lingers) → <see cref="MatchPhase.Closed"/>. When every player has sent <c>Leave</c>, the room closes at once.
     /// <para>T (<see cref="Tick"/>) is the tick the server computes next; while running it equals <c>MatchState.Globals.Tick</c>
     /// and a snapshot of T shows the state after tick T − 1. Steps run on the host's schedule (start + n × 1/30 s).</para>
     /// Creating a room allocates; <see cref="Step"/> and the message handlers do not. One thread.
@@ -105,6 +105,9 @@ namespace Arena.Net.Server.Match
 
         /// <summary>The result sent in <c>MatchEnded</c> (valid from <see cref="MatchPhase.Ended"/>).</summary>
         public MatchEndedMessage Result { get; }
+
+        /// <summary>The match was played to its end (false for a room closed because everybody left).</summary>
+        public bool HasResult { get; private set; }
 
         public RoomSlot GetSlot(int slot) => _slots[slot];
 
@@ -233,6 +236,11 @@ namespace Arena.Net.Server.Match
         {
             _steps++;
             _phaseSteps++;
+            if (Phase < MatchPhase.Ended && AllPlayersLeft())
+            {
+                Close();
+                return;
+            }
             bool snapshot = false;
             switch (Phase)
             {
@@ -249,15 +257,17 @@ namespace Arena.Net.Server.Match
                     snapshot = StepRunning();
                     break;
                 case MatchPhase.Ended:
-                    if (_phaseSteps >= _settings.ResultLingerTicks)
-                    {
-                        Phase = MatchPhase.Closed;
-                        _metrics.MatchesClosed++;
-                    }
+                    if (_phaseSteps >= _settings.ResultLingerTicks) Close();
                     break;
             }
             FlushReliable();
             if (snapshot) SendSnapshots(nowMicros);
+        }
+
+        private void Close()
+        {
+            Phase = MatchPhase.Closed;
+            _metrics.MatchesClosed++;
         }
 
         private void EnterPhase(MatchPhase phase)
@@ -391,6 +401,7 @@ namespace Arena.Net.Server.Match
         {
             EnterPhase(MatchPhase.Ended);
             _metrics.MatchesEnded++;
+            HasResult = true;
             MatchEndedMessage r = Result;
             r.EndTick = state.Mode.EndTick;
             r.WinnerTeam = state.Mode.WinnerTeam;
@@ -431,6 +442,22 @@ namespace Arena.Net.Server.Match
             for (int i = 0; i < _slots.Length; i++)
                 if (_slots[i].IsPlayer && !_slots[i].IsConnected) return false;
             return true;
+        }
+
+        /// <summary>
+        /// Leaving is final (the bot keeps the slot even if the ticket comes back), so bots would finish the match for nobody:
+        /// that holds a room and delays a server update by minutes. A lost connection is not leaving — that player may return.
+        /// </summary>
+        private bool AllPlayersLeft()
+        {
+            bool any = false;
+            for (int i = 0; i < _slots.Length; i++)
+            {
+                if (!_slots[i].IsPlayer) continue;
+                if ((Takeover.ReasonsOf(i) & BotControlReason.Left) == 0) return false;
+                any = true;
+            }
+            return any;
         }
 
         private bool AllConnectedReady()

@@ -39,3 +39,17 @@ jobs:
       # The self-test also measures tick lateness (p99 < 2 ms), which a busy shared runner can miss once: one retry.
       - name: Server self-test
         run: dotnet out/server/Arena.Server.dll --selftest || dotnet out/server/Arena.Server.dll --selftest
+
+      - name: Server package
+        run: dotnet publish Server/Arena.Server -c Release -o out/package
+
+      # A real systemd machine: a first installation, then an update of the running server. The script plays a match each time.
+      - name: Install and update the server like on a VPS
+        run: |
+          sudo bash out/package/install.sh
+          sudo bash out/package/install.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arena-server
+          path: out/package

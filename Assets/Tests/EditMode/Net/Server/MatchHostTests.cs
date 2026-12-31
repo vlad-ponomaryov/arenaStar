@@ -191,9 +191,10 @@ namespace Arena.Tests.EditMode.Net.Server
         [Test]
         public void Leave_BotAtOnce_AndStays()
         {
-            var rig = new MatchServerRig(ModeKind.Acorns, new[] { 3 }, seed: 6);
+            var rig = new MatchServerRig(ModeKind.Acorns, new[] { 3, 0 }, seed: 6);
             ScriptedMatchClient c = rig.Clients[0];
             c.Script = (tick, latest) => MatchServerRig.Wander(tick, 2);
+            rig.Clients[1].Script = (tick, latest) => MatchServerRig.Wander(tick, 3); // somebody is still in the match
             rig.ConnectAll();
             Assert.IsTrue(rig.RunUntil(() => rig.Room.Phase == MatchPhase.Running && rig.Room.Tick > 30, 20f));
             c.Leave();
@@ -203,6 +204,33 @@ namespace Arena.Tests.EditMode.Net.Server
             rig.RunSeconds(1f);
             Assert.IsTrue(rig.Room.Takeover.IsBot(3), "inputs after Leave do not return the control");
             Assert.AreEqual(1, rig.Host.Metrics.Leaves);
+        }
+
+        [Test]
+        public void EveryPlayerLeft_RoomClosesAtOnce_WithoutAResult()
+        {
+            var rig = new MatchServerRig(ModeKind.Acorns, new[] { 0, 3 }, seed: 6);
+            var results = new CountingSink();
+            rig.Host.ResultSink = results;
+            for (int k = 0; k < 2; k++) rig.Clients[k].Script = (tick, latest) => MatchServerRig.Wander(tick, 2);
+            rig.ConnectAll();
+            Assert.IsTrue(rig.RunUntil(() => rig.Room.Phase == MatchPhase.Running && rig.Room.Tick > 30, 20f));
+            int index = rig.Room.Index;
+            rig.Clients[0].Leave();
+            rig.RunSeconds(1f);
+            Assert.IsNotNull(rig.Host.GetRoom(index), "one player is still there");
+            rig.Clients[1].Leave();
+            rig.RunSeconds(0.5f);
+            Assert.IsNull(rig.Host.GetRoom(index), "nobody can come back after Leave: the bots do not play on alone");
+            Assert.AreEqual(0, rig.Host.Metrics.ActiveMatches);
+            Assert.AreEqual(0, rig.Host.Metrics.ConnectedPlayers);
+            Assert.AreEqual(0, results.Count, "an abandoned match has no result");
+        }
+
+        private sealed class CountingSink : IMatchResultSink
+        {
+            public int Count;
+            public void OnMatchEnded(MatchRoom room) => Count++;
         }
 
         [Test]
