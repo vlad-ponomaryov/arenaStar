@@ -193,6 +193,7 @@ export class ArenaMap {
   baskets() {
     const boxes = [...this.cells(BOX)], r = this.random;
     if (!boxes.length) return;
+    if (this.theme.snow) return this.gifts(boxes);
     const body = roundedBox(0.86, 0.66, 0.86, 0.12, (v) => C.set(0xffffff).multiplyScalar(lerp(0.6, 1.1, clamp(v.y + 0.5, 0, 1)))).translate(0, 0.33, 0);
     const berries = [];
     for (let i = 0; i < 13; i++) {
@@ -205,6 +206,22 @@ export class ArenaMap {
       const turn = r() * 6.28;
       place(a, i, x + 0.5, 0, -y - 0.5, Math.floor(turn) * 1.5708);
       place(b, i, x + 0.5, 0, -y - 0.5, turn);
+      this.slots.set(cell, [{ mesh: a, index: i }, { mesh: b, index: i }]);
+    });
+  }
+
+  // Snow valley: presents with a ribbon in place of the baskets.
+  gifts(boxes) {
+    const r = this.random, tones = [0xff5a6e, 0x4aa8ff, 0x57c97a, 0xb072ff, 0xffa63d];
+    const body = roundedBox(0.84, 0.74, 0.84, 0.07, 0xffffff).translate(0, 0.37, 0), lid = roundedBox(0.92, 0.2, 0.92, 0.06, 0xf2f2f2).translate(0, 0.8, 0);
+    const bow = (side) => paint(new THREE.TorusGeometry(0.14, 0.05, 6, 12).rotateY(side * 0.6).translate(side * 0.14, 1.02, 0), 0xffe07a);
+    const ribbon = merge([roundedBox(0.16, 0.94, 0.95, 0.03, 0xffd24a, 1).translate(0, 0.46, 0), roundedBox(0.95, 0.94, 0.16, 0.03, 0xffd24a, 1).translate(0, 0.46, 0), bow(1), bow(-1)]);
+    const a = this.instanced(merge([body, lid]), toy({ rim: 0.4 }), boxes.length), b = this.instanced(ribbon, toy({ rim: 0.5, shine: 0.3 }), boxes.length);
+    boxes.forEach(([x, y, cell], i) => {
+      const turn = (r() - 0.5) * 0.3, k = 0.9 + r() * 0.14;
+      place(a, i, x + 0.5, 0, -y - 0.5, turn, k);
+      place(b, i, x + 0.5, 0, -y - 0.5, turn, k * 1.015);
+      a.setColorAt(i, C.setHex(tones[Math.floor(r() * tones.length)]));
       this.slots.set(cell, [{ mesh: a, index: i }, { mesh: b, index: i }]);
     });
   }

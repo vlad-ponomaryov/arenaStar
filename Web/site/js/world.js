@@ -139,7 +139,7 @@ export class World {
     this.camera.aspect = width / height;
     // Landscape: the game's 35 degrees. Portrait: wide enough to see about eleven cells across.
     const across = (2 * Math.atan(Math.tan((15.2 * Math.PI) / 180) / this.camera.aspect) * 180) / Math.PI;
-    this.distance = this.camera.aspect > 1.15 ? 22 : 24;
+    this.distance = this.camera.aspect > 1.15 ? 20 : 23;
     this.camera.fov = this.camera.aspect > 1.15 ? 35 : clamp(across, 35, 52);
     this.camera.updateProjectionMatrix();
     this.width = width;
@@ -151,7 +151,7 @@ export class World {
     const { width: w, height: h } = this.sim.map;
     const halfH = Math.tan((this.camera.fov * Math.PI) / 360) * this.distance, halfW = halfH * this.camera.aspect;
     const insetX = Math.min(w / 2, Math.max(halfW - 2.2, 0)), insetY = Math.min(h / 2, Math.max(halfH / Math.sin(PITCH) - 2.4, 0));
-    const tx = clamp(x, insetX, w - insetX), ty = clamp(y + 0.6, insetY, h - insetY + 0.5);
+    const tx = clamp(x, insetX, w - insetX), tall = this.camera.aspect < 1, down = tall ? halfH * 0.42 : 0, ty = clamp(y + 0.6 - down, insetY - down * 1.35, h - insetY + 0.5);
     const k = jump ? 1 : 1 - Math.exp(-dt * 8);
     this.focus.x += (tx - this.focus.x) * k;
     this.focus.z += (-ty - this.focus.z) * k;
@@ -296,7 +296,7 @@ export class World {
           fx.emit({ x: me.x, y: 0.6, z: -me.y, size: 0.4, end: 1.9, life: 0.5, color: 0xffd94a, kind: RING, add: 0.4 });
           sound?.play('ready');
           break;
-        case EVENT.countdown: sound?.play(e.value === me.team || e.target === me.team ? 'good' : 'alarm'); break;
+        case EVENT.countdown: sound?.play(e.value === me.team ? 'good' : 'alarm'); break;
         case EVENT.fog: sound?.play('alarm', 0.6); break;
         case EVENT.ended: {
           const won = sim.mode === MODE.beast ? me.place === 1 : sim.winner === me.team;
@@ -493,6 +493,8 @@ export class World {
     const h = new Hero(this.assets, id);
     this.heroes = [h];
     h.group.position.set(0, 0.24, 0);
+    this.hemi.intensity = 2.3;
+    this.sun.intensity = 2.9;
     this.scene.add(h.group);
     this.pick = 1;
   }
@@ -538,9 +540,9 @@ export class World {
     for (let i = 0; i < 9; i++) { const t = shared.time.value * 0.35 + i * 1.7; fx.glow(Math.sin(t * 1.1 + i) * 3.4, 0.9 + ((i * 0.37 + t * 0.4) % 1) * 2.4, -1.5 + Math.cos(t * 0.8 + i * 2) * 2, 0.07 + (i % 3) * 0.025, 0xfff3a8, 0.75); }
     fx.end(dt);
     const wide = c.aspect > 1.15;
-    c.fov = wide ? 30 : 38;
-    c.position.set(0, 1.75, wide ? 6.4 : 8.2);
-    c.lookAt(0, wide ? 1.02 : 0.62, 0);
+    c.fov = wide ? 27 : 36;
+    c.position.set(0, 1.7, wide ? 6.6 : 9.2);
+    c.lookAt(0, wide ? 1.18 : 1.05, 0);
     if (view.shiftX || view.shiftY) c.setViewOffset(this.width, this.height, view.shiftX * this.width, view.shiftY * this.height, this.width, this.height); else c.clearViewOffset();
     c.updateProjectionMatrix();
     this.sun.position.set(-4.5, 8, 6.5);

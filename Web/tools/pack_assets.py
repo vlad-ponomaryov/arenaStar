@@ -146,6 +146,7 @@ def main():
     head = json.dumps(index, separators=(',', ':')).encode()
     head += b' ' * (-len(head) % 4)
     OUT.write_bytes(struct.pack('<I', len(head)) + head + b''.join(blobs))
+    (OUT.parent / 'content.bin').write_bytes((ROOT / 'Assets/_Project/Data/Net/ArenaContent.bytes').read_bytes())
     print('PACK: OK, %d entries, %.2f MB' % (len(index), OUT.stat().st_size / 1e6))
 
 

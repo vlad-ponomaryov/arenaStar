@@ -1,7 +1,7 @@
 // Shared look: palette of the two locations and the material patches (vertex colours, warm rim light, coloured shade).
 import * as THREE from 'three';
 
-export const HERO_HEIGHT = 1.75;
+export const HERO_HEIGHT = 2.05;
 
 export const THEMES = {
   meadow: {

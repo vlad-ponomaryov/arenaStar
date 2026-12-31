@@ -60,6 +60,18 @@ export class Sim {
       const o = events + i * eventStride;
       this.events.push({ type: a[o], source: a[o + 1], target: a[o + 2], value: a[o + 3], x: a[o + 4], y: a[o + 5], dx: a[o + 6], dy: a[o + 7], ability: a[o + 8] });
     }
+    for (const e of this.events) {
+      if (e.type === EVENT.fired) e.ability = e.value;
+      else if (e.type === EVENT.projectileHit || e.type === EVENT.projectileEnded) e.ability = this.abilityOf('projectiles', 24, this.layout.projectileStride, e);
+      else if (e.type === EVENT.areaTriggered) e.ability = this.abilityOf('areas', 25, this.layout.areaStride, e);
+    }
+  }
+
+  // The event names a slot; which ability it was stands in the frame before (or, for a new one, in this one).
+  abilityOf(list, count, stride, e) {
+    for (const a of [this.before, this.now])
+      for (let i = 0, n = a[count], o = this.layout[list]; i < n; i++, o += stride) if (a[o] === e.value) return a[o + 9];
+    return e.source >= 0 ? this.fighter(e.source).def * 3 : -1;
   }
 
   get tick() { return this.now[0]; }

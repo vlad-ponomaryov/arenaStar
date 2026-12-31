@@ -15,7 +15,13 @@ export const HEROES = {
 const E = new THREE.Euler(), Q = new THREE.Quaternion();
 const outline = new THREE.MeshBasicMaterial({ color: 0x24170f, side: THREE.BackSide });
 outline.onBeforeCompile = (s) => {
-  s.vertexShader = s.vertexShader.replace('#include <project_vertex>', 'transformed += normalize(objectNormal) * 0.0085;\n#include <project_vertex>');
+  s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `
+    #ifdef USE_SKINNING
+      transformed += normalize(objectNormal) * 0.0085;
+    #else
+      transformed += normalize(normal) * 0.0085;
+    #endif
+    #include <project_vertex>`);
 };
 
 export class Hero {
