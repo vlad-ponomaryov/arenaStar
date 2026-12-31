@@ -128,3 +128,23 @@
 | KayKit Medieval Hexagon Pack 1.0: замок, дома, башни, мельница, рынок, камни, ограды, кувшинки | https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0 | CC0 | окружение поляны и снежной карты | размер, цвет, снег сверху |
 | KayKit Halloween Bits 1.0: ели, тыквы, кованая ограда, фонари, склеп | https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0 | CC0 | деревья всех карт, осенняя карта | размер, цвет |
 | three.js r162 (библиотека) | https://github.com/mrdoob/three.js | MIT, текст в `Web/site/lib/three.LICENSE.txt` | рисование | нет |
+
+## Взрослые стили браузерной версии («Легенды», «Комикс»)
+
+Автор всех моделей: Quaternius (www.quaternius.com). Все наборы CC0 1.0: можно в продаваемую игру, менять, автора указывать не обязательно (мы указываем).
+Лицензия проверена на страницах наборов у автора (бесплатные версии Standard) и по файлам `License_Standard.txt`. Автор раздаёт наборы через itch.io,
+поэтому `Web/tools/get_quaternius.py` берёт те же файлы из открытых копий на GitHub по точным коммитам; в игре лежит упакованный результат `Web/site/legends.bin`.
+
+| Ассет | Источник | Лицензия | Где используется | Изменения |
+| --- | --- | --- | --- | --- |
+| Universal Base Characters (Standard): головы, волосы, глаза | https://quaternius.com/packs/universalbasecharacters.html | CC0 | шесть бойцов | цвет кожи и волос, упрощены |
+| Modular Character Outfits - Fantasy (Standard): следопыт и крестьянин, мужской и женский | https://quaternius.com/packs/modularcharacteroutfitsfantasy.html | CC0 | одежда шести бойцов | перекрашены, упрощены, пальцы сжаты, добавлен плащ |
+| Universal Animation Library и Library 2 (Standard) | https://quaternius.com/packs/universalanimationlibrary.html, https://quaternius.com/packs/universalanimationlibrary2.html | CC0 | все движения бойцов | 29 движений, 30 кадров в секунду |
+| Fantasy Props MegaKit (Standard): молот, кинжал, сундук | https://quaternius.com/packs/fantasypropsmegakit.html | CC0 | оружие, сундуки | размер, упрощены |
+| Medieval Village MegaKit (Standard): стены, крыши, ящик, повозка, плющ, текстуры камня | https://quaternius.com/packs/medievalvillagemegakit.html | CC0 | город вокруг арены, кладка, мостовая | собраны в дома, упрощены |
+| Stylized Nature MegaKit (Standard): деревья, камни, папоротник, цветы | https://quaternius.com/packs/stylizednaturemegakit.html | CC0 | деревья и мелочи | меньше листьев, цвет по карте |
+| Арбалет Ларк | KayKit Adventurers (выше) | CC0 | оружие Ларк | размер, цвет |
+| Шрифт Philosopher Bold | https://github.com/google/fonts/tree/main/ofl/philosopher | OFL 1.1 | надписи «Легенд» | нет |
+| Шрифт Russo One | https://github.com/google/fonts/tree/main/ofl/russoone | OFL 1.1 | надписи «Комикса» | нет (имя зарезервировано, поэтому файл не урезан) |
+
+Посох, склянка, книга, бомба, плащи, жаровни, кристаллы, трава и небо сделаны кодом в этом репозитории. Из Mobile Legends и других игр ничего не взято.

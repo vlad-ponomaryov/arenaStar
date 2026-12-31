@@ -12,13 +12,17 @@ const NOISE = `
     return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }`;
 
 export class ArenaMap {
-  constructor(assets, def, theme = themeOf(def.id)) {
+  // style = entry of STYLES together with its table of places (`places`), or nothing for the toy look.
+  constructor(assets, def, style = null) {
+    const theme = themeOf(def.id);
     this.assets = assets;
+    this.shade = style?.shade || 'toy';
+    this.outline = !!style?.outline;
     this.def = def;
     this.w = def.width;
     this.h = def.height;
     this.name = theme;
-    this.theme = THEMES[theme];
+    this.theme = (style?.places || THEMES)[theme];
     this.tiles = Uint8Array.from(def.tiles, (c) => +c);
     this.group = new THREE.Group();
     this.slots = new Map(); // cell -> [{mesh, index}] of things that can break
@@ -58,8 +62,8 @@ export class ArenaMap {
   material(options = {}) { return toy({ rim: 0.22, snow: this.theme.snow, ...options }); }
 
   // One plane. What lies where comes from a small picture of the map (4 dots a cell): bare earth, shade beside walls, wet edge.
-  floor() {
-    const t = this.theme, k = 4, pad = 4, W = (this.w + pad * 2) * k, H = (this.h + pad * 2) * k, data = new Uint8Array(W * H * 4), r = random(77);
+  maskPicture() {
+    const k = 4, pad = 4, W = (this.w + pad * 2) * k, H = (this.h + pad * 2) * k, data = new Uint8Array(W * H * 4), r = random(77);
     const wave = Array.from({ length: 5 }, () => [0.12 + r() * 0.25, 0.12 + r() * 0.25, r() * 6.28, r() * 6.28]);
     const earth = (x, y) => {
       // The two halves of a map mirror each other, so does the earth.
@@ -87,11 +91,16 @@ export class ArenaMap {
     this.mask = new THREE.DataTexture(data, W, H);
     this.mask.magFilter = this.mask.minFilter = THREE.LinearFilter;
     this.mask.needsUpdate = true;
+    return [-pad, -pad, W / k, H / k];
+  }
+
+  floor() {
+    const t = this.theme, area = this.maskPicture();
     const ground = new THREE.PlaneGeometry(this.w + 90, this.h + 90).rotateX(-Math.PI / 2).translate(this.w / 2, 0, -this.h / 2);
     this.own.push(ground);
     const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
     const color = (hex) => ({ value: new THREE.Color(hex) });
-    const uniforms = { uTime: shared.time, uMask: { value: this.mask }, uArea: { value: new THREE.Vector4(-pad, -pad, W / k, H / k) }, uSize: { value: new THREE.Vector2(this.w, this.h) },
+    const uniforms = { uTime: shared.time, uMask: { value: this.mask }, uArea: { value: new THREE.Vector4(...area) }, uSize: { value: new THREE.Vector2(this.w, this.h) },
       uGrass: color(t.grass), uDark: color(t.grassDark), uLight: color(t.grassLight), uDirt: color(t.dirt), uEdge: color(t.dirtEdge), uFar: color(t.far) };
     material.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, uniforms);
@@ -268,18 +277,23 @@ export class ArenaMap {
     });
     const mesh = this.instanced(g, material, cells.length, false, false);
     cells.forEach(([x, y], i) => place(mesh, i, x + 0.5, 0.02, -y - 0.5));
-    const stones = [], plants = [], tone = new THREE.Color(t.bank);
+    const stones = [], plants = [], toy = this.shade === 'toy';
     for (const [x, y] of cells) {
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]])
         if (this.at(x + dx, y + dy) !== WATER) for (const k of [-0.36, 0, 0.36]) {
-          const v = 0.9 + r() * 0.35;
-          stones.push([['rock_a', 'rock_b', 'rock_c', 'rock_d'][Math.floor(r() * 4)], x + 0.5 + dx * 0.52 + dy * k, y + 0.5 + dy * 0.52 + dx * k, 1.15 + r() * 0.5, r() * 6.28, -0.03, [tone.r * v * 2.6, tone.g * v * 2.6, tone.b * v * 2.6]]);
+          stones.push(this.bank(x + 0.5 + dx * 0.52 + dy * k, y + 0.5 + dy * 0.52 + dx * k, r));
         }
-      if (this.name !== 'snow' && r() < 0.5) plants.push([r() < 0.5 ? 'waterlily_a' : 'waterlily_b', x + 0.25 + r() * 0.5, y + 0.25 + r() * 0.5, 2.6 + r(), r() * 6.28, 0.035, 1.5]);
-      if (r() < 0.25) plants.push([['waterplant_a', 'waterplant_b', 'waterplant_c'][Math.floor(r() * 3)], x + 0.2 + r() * 0.6, y + 0.2 + r() * 0.6, 3, r() * 6.28, 0.02, 1.3]);
+      if (toy && this.name !== 'snow' && r() < 0.5) plants.push([r() < 0.5 ? 'waterlily_a' : 'waterlily_b', x + 0.25 + r() * 0.5, y + 0.25 + r() * 0.5, 2.6 + r(), r() * 6.28, 0.035, 1.5]);
+      if (toy && r() < 0.25) plants.push([['waterplant_a', 'waterplant_b', 'waterplant_c'][Math.floor(r() * 3)], x + 0.2 + r() * 0.6, y + 0.2 + r() * 0.6, 3, r() * 6.28, 0.02, 1.3]);
     }
     this.spread(stones);
     this.spread(plants, false, { snow: 0 });
+  }
+
+  // One stone of the bank.
+  bank(x, y, r) {
+    const t = C.set(this.theme.bank), v = (0.9 + r() * 0.35) * 2.6;
+    return [['rock_a', 'rock_b', 'rock_c', 'rock_d'][Math.floor(r() * 4)], x, y, 1.15 + r() * 0.5, r() * 6.28, -0.03, [t.r * v, t.g * v, t.b * v]];
   }
 
   hollow() {

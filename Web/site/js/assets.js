@@ -4,26 +4,31 @@ import * as THREE from 'three';
 export class Assets {
   // decode(bytes) -> something that can be a texture and be drawn on a 2D canvas (ImageBitmap in the browser).
   constructor(buffer, decode) {
-    const n = new DataView(buffer).getUint32(0, true);
-    this.index = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, n)));
-    this.buffer = buffer;
-    this.start = 4 + n;
+    this.index = {};
     this.decode = decode;
     this.images = {};
     this.textures = {};
     this.meshes = {};
+    this.extend(buffer);
+  }
+
+  // One more pack of the same format; its names must be new.
+  extend(buffer) {
+    const n = new DataView(buffer).getUint32(0, true), index = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, n)));
+    for (const e of Object.values(index)) { e.buffer = buffer; e.o += 4 + n; }
+    Object.assign(this.index, index);
   }
 
   bytes(name) {
     const e = this.index[name];
     if (!e) throw new Error('No asset ' + name);
-    return new Uint8Array(this.buffer, this.start + e.o, e.n);
+    return new Uint8Array(e.buffer, e.o, e.n);
   }
 
   names(prefix) { return Object.keys(this.index).filter((k) => k.startsWith(prefix)); }
 
   async loadImages(progress) {
-    const names = Object.keys(this.index).filter((k) => /^(tex|icon)\.|\.tex$/.test(k));
+    const names = Object.keys(this.index).filter((k) => /^(tex|icon)\.|\.tex$/.test(k) && !this.images[k]);
     let done = 0;
     await Promise.all(names.map(async (k) => {
       this.images[k] = await this.decode(this.bytes(k));
@@ -36,7 +41,7 @@ export class Assets {
     const t = new THREE.Texture(this.images[name]);
     t.flipY = false; // glTF convention; ImageBitmap textures cannot be flipped anyway
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
+    t.anisotropy = repeat ? 8 : 4;
     if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.needsUpdate = true;
     return (this.textures[name] = t);
@@ -44,8 +49,8 @@ export class Assets {
 
   mesh(name) {
     if (this.meshes[name]) return this.meshes[name];
-    const e = this.index[name], base = this.start + e.o;
-    const part = (k, Type) => new Type(this.buffer, base + e.parts[k][0], e.parts[k][1] / Type.BYTES_PER_ELEMENT);
+    const e = this.index[name], base = e.o;
+    const part = (k, Type) => new Type(e.buffer, base + e.parts[k][0], e.parts[k][1] / Type.BYTES_PER_ELEMENT);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(part('p', Float32Array), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(part('n', Int8Array), 4, true));
@@ -60,6 +65,6 @@ export class Assets {
     }
     g.setIndex(new THREE.BufferAttribute(part('i', Uint16Array), 1));
     g.computeBoundingSphere();
-    return (this.meshes[name] = { geometry: g, bones: e.bones, muzzle: e.muzzle, texture: this.index[name + '.tex'] ? this.texture(name + '.tex') : null });
+    return (this.meshes[name] = { geometry: g, bones: e.bones, looks: e.looks, texture: this.index[name + '.tex'] ? this.texture(name + '.tex') : null });
   }
 }

@@ -1,5 +1,7 @@
 // Everything flat: menu, signs above the fighters, sticks, score, pause, results. Drawn on one 2D canvas over the 3D view.
-import { HEROES } from './heroes.js';
+import { HEROES, heroInfo } from './heroes.js';
+import { SKINS } from './skins.js';
+import { STYLES } from './styles.js';
 import { MODE, TICK } from './sim.js';
 import { clamp, lerp, smooth } from './look.js';
 
@@ -7,8 +9,8 @@ const INK = '#1b1530', PAPER = '#fff8e8', SUN = '#ffcf33', SUN2 = '#f09a16', ALL
 const FONT = 'Nunito, "Nunito Sans", system-ui, sans-serif';
 export const BOTS = [['Новичок', 0], ['Лёгкий', 1], ['Средний', 2]];
 export const MODES = [
-  { mode: MODE.acorns, name: 'Жёлуди', text: 'Три на три: соберите 12 и удержите', icon: 'icon.acorn' },
-  { mode: MODE.beast, name: 'Последний зверь', text: 'Десять бойцов, победит один', icon: 'icon.paw' },
+  { mode: MODE.acorns, name: 'goal', text: 'goalText', icon: 'icon.acorn' },
+  { mode: MODE.beast, name: 'beast', text: 'beastText', icon: 'icon.paw' },
 ];
 
 export class UI {
@@ -22,7 +24,13 @@ export class UI {
     this.time = 0;
     this.faces = {};
     this.feed = [];
+    this.setStyle('toy');
   }
+
+  setStyle(style) { this.style = style; this.skin = SKINS[style]; this.words = this.skin.words; }
+  hero(id) { return heroInfo(id, this.style); }
+  ink(color) { return this.skin.colors[color] ?? color; }
+  fade(colors, y0, y1) { const f = this.g.createLinearGradient(0, y0, 0, y1); colors.forEach((c, i) => f.addColorStop(i / (colors.length - 1), c)); return f; }
 
   resize(w, h, ratio) {
     this.w = w;
@@ -43,21 +51,28 @@ export class UI {
 
   // --- small kit -------------------------------------------------------------------------------------------------------
   rect(x, y, w, h, r, fill, stroke = null, line = 0) {
-    const g = this.g;
-    r = Math.min(r, w / 2, h / 2);
+    const g = this.g, cut = this.skin.corner === 'cut';
+    r = Math.min(r * this.skin.radius, w / 2, h / 2);
+    fill = this.ink(fill);
+    stroke = this.ink(stroke);
     g.beginPath();
+    if (cut) { g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.lineTo(x + w, y + r); g.lineTo(x + w, y + h - r); g.lineTo(x + w - r, y + h); g.lineTo(x + r, y + h); g.lineTo(x, y + h - r); g.lineTo(x, y + r); g.closePath(); }
+    else {
     g.moveTo(x + r, y);
     g.arcTo(x + w, y, x + w, y + h, r);
     g.arcTo(x + w, y + h, x, y + h, r);
     g.arcTo(x, y + h, x, y, r);
     g.arcTo(x, y, x + w, y, r);
     g.closePath();
+    }
     if (fill) { g.fillStyle = fill; g.fill(); }
     if (stroke) { g.strokeStyle = stroke; g.lineWidth = line; g.stroke(); }
   }
 
   circle(x, y, r, fill, stroke = null, line = 0) {
     const g = this.g;
+    fill = this.ink(fill);
+    stroke = this.ink(stroke);
     g.beginPath();
     g.arc(x, y, Math.max(r, 0), 0, Math.PI * 2);
     if (fill) { g.fillStyle = fill; g.fill(); }
@@ -66,8 +81,11 @@ export class UI {
 
   text(value, x, y, size, { color = '#fff', align = 'left', outline = 0, ink = INK, weight = 800, max = 0, alpha = 1 } = {}) {
     const g = this.g;
-    g.font = `${weight} ${size}px ${FONT}`;
-    if (max) { const w = g.measureText(value).width; if (w > max) { size *= max / w; g.font = `${weight} ${size}px ${FONT}`; } }
+    const face = this.skin.font && size > 15.5 * this.s ? (k) => `${this.skin.font === 'Philosopher' ? '700' : '400'} ${k}px "${this.skin.font}", ${FONT}` : (k) => `${weight} ${k}px ${FONT}`;
+    g.font = face(size);
+    if (max) { const w = g.measureText(value).width; if (w > max) { size *= max / w; g.font = face(size); } }
+    if (typeof color === 'string') color = this.ink(color);
+    ink = this.ink(ink);
     g.textAlign = align;
     g.textBaseline = 'middle';
     g.globalAlpha = alpha;
@@ -84,6 +102,7 @@ export class UI {
   }
 
   icon(name, x, y, size, alpha = 1) {
+    if (this.style !== 'toy' && (name === 'icon.acorn' || name === 'icon.paw')) { this.sign2(name, x, y, size, alpha); return; }
     const i = this.assets.images[name];
     if (!i) return;
     this.g.globalAlpha = alpha;
@@ -91,17 +110,65 @@ export class UI {
     this.g.globalAlpha = 1;
   }
 
+  // Crystal and crossed blades: the goals of the two modes in the grown-up styles.
+  sign2(name, x, y, size, alpha) {
+    const g = this.g, k = size / 2;
+    g.save();
+    g.globalAlpha = alpha;
+    g.translate(x, y);
+    g.lineJoin = 'round';
+    const poly = (p, fill) => { g.beginPath(); p.forEach(([a, b], i) => (i ? g.lineTo(a * k, b * k) : g.moveTo(a * k, b * k))); g.closePath(); g.fillStyle = fill; g.fill(); };
+    if (name === 'icon.acorn') {
+      const edge = [[0, -0.95], [0.52, -0.42], [0.42, 0.4], [0, 0.95], [-0.42, 0.4], [-0.52, -0.42]];
+      g.beginPath(); edge.forEach(([a, b], i) => (i ? g.lineTo(a * k, b * k) : g.moveTo(a * k, b * k))); g.closePath(); g.lineWidth = size * 0.14; g.strokeStyle = '#0a0f1c'; g.stroke();
+      poly([[0, -0.95], [-0.52, -0.42], [-0.16, -0.3]], '#a8f0ff'); poly([[0, -0.95], [0.52, -0.42], [0.18, -0.3], [-0.16, -0.3]], '#e8fdff'); poly([[-0.52, -0.42], [-0.16, -0.3], [-0.06, 0.95], [-0.42, 0.4]], '#38b4ee'); poly([[-0.16, -0.3], [0.18, -0.3], [0, 0.95], [-0.06, 0.95]], '#7fe0ff'); poly([[0.18, -0.3], [0.52, -0.42], [0.42, 0.4], [0, 0.95]], '#1c74c8');
+    } else for (const s of [-1, 1]) {
+      g.save(); g.scale(s, 1); g.rotate(0.72);
+      g.lineWidth = size * 0.13; g.strokeStyle = '#0a0f1c';
+      const blade = [[-0.11, 0.35], [-0.11, -0.8], [0, -1.02], [0.11, -0.8], [0.11, 0.35]];
+      g.beginPath(); blade.forEach(([a, b], i) => (i ? g.lineTo(a * k, b * k) : g.moveTo(a * k, b * k))); g.closePath(); g.stroke();
+      g.strokeRect(-0.34 * k, 0.33 * k, 0.68 * k, 0.12 * k); g.strokeRect(-0.07 * k, 0.45 * k, 0.14 * k, 0.42 * k);
+      poly([[-0.11, 0.35], [-0.11, -0.8], [0, -1.02], [0, 0.35]], '#f4f8ff'); poly([[0, 0.35], [0, -1.02], [0.11, -0.8], [0.11, 0.35]], '#9fb0c8');
+      g.fillStyle = '#e0b050'; g.fillRect(-0.34 * k, 0.33 * k, 0.68 * k, 0.12 * k); g.fillStyle = '#8a5a2c'; g.fillRect(-0.07 * k, 0.45 * k, 0.14 * k, 0.42 * k);
+      g.restore();
+    }
+    g.restore();
+  }
+
+  // Three overlapping spots: the sign of the style button.
+  brush(x, y, size, color) {
+    const r = size * 0.27;
+    [[0, -0.24, '#ff6a5a'], [-0.24, 0.17, '#ffd24a'], [0.24, 0.17, '#4fb8ff']].forEach(([a, b, c]) => this.circle(x + a * size, y + b * size, r, c, color, 1.6 * this.s));
+  }
+
+  // The frame of a button outside the toy style.
+  frame(x, y, w, h, r, id, { fill, foot, selected }) {
+    const { s, skin, g } = this, main = fill === SUN, down = this.pressed === id, tone = main ? skin.play : selected ? skin.chosen : fill && this.ink(fill) !== fill && !['#4b3f78', '#3b3166'].includes(fill) ? [this.ink(fill), this.ink(fill)] : skin.panel;
+    if (skin.corner === 'ink') {
+      const d = 4 * s, o = down ? d * 0.8 : 0;
+      this.rect(x + d * 0.7, y + d, w, h - d, r, '#0d0a14');
+      this.rect(x + o * 0.7, y + o, w, h - d, r, this.fade(tone, y, y + h), '#0d0a14', 2.6 * s);
+      return y + o + (h - d) / 2;
+    }
+    if (selected || main) { g.save(); g.shadowColor = main ? 'rgba(255,190,90,0.55)' : 'rgba(110,170,255,0.6)'; g.shadowBlur = 14 * s; this.rect(x, y, w, h, r, foot); g.restore(); }
+    this.rect(x, y, w, h, r, this.fade(down ? [...tone].reverse() : tone, y, y + h), main ? '#fff0c0' : selected ? '#f2d08a' : skin.soft, (main || selected ? 1.8 : 1.2) * s);
+    this.rect(x + 3.5 * s, y + 3.5 * s, w - 7 * s, h - 7 * s, r * 0.8, null, main ? 'rgba(90,50,10,0.45)' : 'rgba(255,255,255,0.09)', 1 * s);
+    return y + h / 2;
+  }
+
   // Chunky button: a darker foot that disappears while it is pressed.
   button(id, x, y, w, h, label, { fill = '#4b3f78', foot = '#2c2350', color = '#fff', size = 18, icon = null, selected = false, sub = null, round = 16 } = {}) {
     this.buttons.push({ id, x, y, w, h });
     const down = this.pressed === id ? 1 : 0, d = 5 * this.s, top = y + (down ? d * 0.8 : 0), r = round * this.s;
-    this.rect(x, y + d, w, h - d, r, foot);
-    this.rect(x, top, w, h - d, r, fill, selected ? '#fff' : null, selected ? 3 * this.s : 0);
-    this.rect(x + 4 * this.s, top + 3 * this.s, w - 8 * this.s, (h - d) * 0.42, r * 0.8, 'rgba(255,255,255,0.13)');
-    const cy = top + (h - d) / 2;
+    let cy = top + (h - d) / 2;
+    if (this.style !== 'toy') { cy = this.frame(x, y, w, h, r, id, { fill, foot, selected }); if (this.skin.dark && color === '#fff' && fill !== '#8a3f5c') color = this.skin.dark; } else {
+      this.rect(x, y + d, w, h - d, r, foot);
+      this.rect(x, top, w, h - d, r, fill, selected ? '#fff' : null, selected ? 3 * this.s : 0);
+      this.rect(x + 4 * this.s, top + 3 * this.s, w - 8 * this.s, (h - d) * 0.42, r * 0.8, 'rgba(255,255,255,0.13)');
+    }
     if (icon && label) {
       const s = Math.min(h * 0.62, 44 * this.s), pad = 12 * this.s;
-      this.icon(icon, x + pad + s / 2, cy, s);
+      if (icon.startsWith('look.')) this.spot(icon.slice(5), x + pad + s / 2, cy, s); else if (icon === 'brush') this.brush(x + pad + s / 2, cy, s * 0.8, color); else this.icon(icon, x + pad + s / 2, cy, s);
       const tx = x + pad * 1.6 + s, max = w - (tx - x) - pad;
       this.text(label, tx, sub ? cy - 9 * this.s : cy, size, { color, max });
       if (sub) this.text(sub, tx, cy + 11 * this.s, 12.5 * this.s, { color, weight: 700, max, alpha: 0.85 });
@@ -115,31 +182,32 @@ export class UI {
 
   // --- menu ------------------------------------------------------------------------------------------------------------
   menu(state, order, content) {
-    const { w, h, s, safe, wide } = this, id = order[state.fighter], hero = HEROES[id], def = content.fighters[state.fighter], g = this.g;
+    const { w, h, s, safe, wide } = this, id = order[state.fighter], hero = this.hero(id), def = content.fighters[state.fighter], g = this.g, plain = this.style === 'toy', comic = this.style === 'comic';
     const pad = 16 * s, left = safe.left + pad, right = w - safe.right - pad, top = safe.top + pad * 0.8, bottom = h - safe.bottom - pad * 0.8;
-    const shade = (x0, y0, x1, y1, a) => { const f = g.createLinearGradient(x0, y0, x1, y1); f.addColorStop(0, `rgba(29,22,58,${a})`); f.addColorStop(1, 'rgba(29,22,58,0)'); g.fillStyle = f; g.fillRect(0, 0, w, h); };
+    const shade = (x0, y0, x1, y1, a) => { const f = g.createLinearGradient(x0, y0, x1, y1); const q = plain ? '29,22,58' : comic ? '255,205,30' : '6,10,20'; f.addColorStop(0, `rgba(${q},${a})`); f.addColorStop(1, `rgba(${q},0)`); g.fillStyle = f; g.fillRect(0, 0, w, h); };
     if (wide) { shade(0, 0, w * 0.4, 0, 0.85); shade(w, 0, w * 0.62, 0, 0.85); }
-    this.text('ARENA', left, top + 20 * s, 34 * s, { outline: 6 * s, color: SUN });
+    this.text('ARENA', left, top + 20 * s, (plain ? 34 : 36) * s, { outline: (plain ? 6 : 5) * s, color: plain ? SUN : this.fade(this.skin.title, top + 6 * s, top + 34 * s) });
+    const sw = 118 * s;
+    this.button('style', right - 54 * s - sw, top, sw, 44 * s, STYLES[state.style].short, { size: 15 * s, icon: 'brush' });
     this.button('sound', right - 46 * s, top, 46 * s, 44 * s, state.sound ? '♪' : '✕', { size: 22 * s, fill: state.sound ? '#4b3f78' : '#7a4358' });
 
     const chips = (x, y, size, gap, perRow) => order.forEach((k, i) => {
       const cx = x + (i % perRow) * (size + gap), cy = y + Math.floor(i / perRow) * (size + gap), on = i === state.fighter;
       this.buttons.push({ id: 'hero' + i, x: cx, y: cy, w: size, h: size });
       const c = '#' + HEROES[k].color.toString(16).padStart(6, '0');
-      this.rect(cx, cy + 3 * s, size, size, 14 * s, INK);
+      this.rect(cx + (comic ? 3 * s : 0), cy + 3 * s, size, size, 14 * s, INK);
       const f = g.createLinearGradient(0, cy, 0, cy + size);
-      f.addColorStop(0, c);
-      f.addColorStop(1, '#3a2f63');
+      f.addColorStop(0, plain || comic ? c : on ? '#4a6ea8' : '#2b3c5c');
+      f.addColorStop(1, plain ? '#3a2f63' : comic ? '#ffffff' : '#0c1424');
       this.rect(cx, cy, size, size, 14 * s, f);
       if (this.faces[k]) { g.save(); this.rect(cx, cy, size, size, 14 * s, null); g.clip(); g.drawImage(this.faces[k], cx, cy, size, size); g.restore(); }
-      this.rect(cx + 1.5 * s, cy + 1.5 * s, size - 3 * s, size - 3 * s, 13 * s, null, on ? SUN : 'rgba(255,255,255,0.25)', (on ? 4 : 2) * s);
+      this.rect(cx + 1.5 * s, cy + 1.5 * s, size - 3 * s, size - 3 * s, 13 * s, null, comic ? (on ? '#ff3328' : INK) : on ? SUN : plain ? 'rgba(255,255,255,0.25)' : this.skin.soft, (on ? (plain ? 4 : 3) : plain || comic ? 2.4 : 1.2) * s);
     });
     const card = (x, y, cw) => {
-      this.text(hero.name, x, y, 40 * s, { outline: 7 * s, max: cw });
-      const rw = g.measureText(hero.name).width;
+      const rw = this.text(hero.name, x, y, 40 * s, { outline: (plain ? 7 : comic ? 7 : 4) * s, max: cw, color: plain ? '#fff' : comic ? '#ffffff' : this.fade(['#ffffff', '#e8c98a'], y - 16 * s, y + 16 * s) });
       g.font = `800 ${15 * s}px ${FONT}`;
-      const tag = hero.role, tw = g.measureText(tag).width + 20 * s;
-      if (rw + tw + 12 * s < cw) { this.rect(x + rw + 12 * s, y - 13 * s, tw, 26 * s, 13 * s, '#' + hero.color.toString(16).padStart(6, '0')); this.text(tag, x + rw + 12 * s + tw / 2, y, 15 * s, { align: 'center', outline: 3 * s }); }
+      const tag = hero.role, tw = g.measureText(tag).width + (plain ? 20 : 26) * s;
+      if (rw + tw + 12 * s < cw) { this.rect(x + rw + 12 * s, y - 13 * s, tw, 26 * s, 13 * s, plain || comic ? '#' + hero.color.toString(16).padStart(6, '0') : '#17233b', plain ? null : this.skin.line, plain ? 0 : (comic ? 2.4 : 1.2) * s); this.text(tag, x + rw + 12 * s + tw / 2, y, 15 * s, { align: 'center', outline: (plain || comic ? 3 : 0) * s, color: plain || comic ? '#fff' : '#f2d08a' }); }
       this.text(hero.line, x, y + 32 * s, 14.5 * s, { color: PAPER, weight: 700, max: cw });
       return y + 32 * s;
     };
@@ -148,24 +216,24 @@ export class UI {
       rows.forEach(([n, k, v], i) => {
         const ry = y + i * 21 * s, bx = x + 86 * s, bw = cw - 86 * s - 44 * s;
         this.text(n, x, ry, 13.5 * s, { color: PAPER, weight: 700 });
-        this.rect(bx, ry - 5 * s, bw, 10 * s, 5 * s, 'rgba(255,255,255,0.2)');
-        this.rect(bx, ry - 5 * s, bw * clamp(k, 0.05, 1), 10 * s, 5 * s, SUN);
-        this.text(v, x + cw, ry, 13.5 * s, { align: 'right' });
+        this.rect(bx, ry - 5 * s, bw, 10 * s, 5 * s, comic ? '#ffffff' : 'rgba(255,255,255,0.2)', comic ? INK : null, 2 * s);
+        this.rect(bx, ry - 5 * s, bw * clamp(k, 0.05, 1), 10 * s, 5 * s, comic ? '#ff3328' : SUN);
+        this.text(v, x + cw, ry, 13.5 * s, { align: 'right', color: comic ? PAPER : '#fff' });
       });
       return y + rows.length * 21 * s;
     };
     const skills = (x, y, cw) => [['icon.ult', hero.ult, hero.ultText], ['icon.trick', hero.trick, hero.trickText]].forEach(([i, n, t], k) => {
       const ry = y + k * 42 * s;
-      this.circle(x + 17 * s, ry, 17 * s, 'rgba(255,255,255,0.16)');
+      this.circle(x + 17 * s, ry, 17 * s, comic ? '#35c8ff' : plain ? 'rgba(255,255,255,0.16)' : '#17233b', plain ? null : this.skin.line, (comic ? 2.4 : 1.2) * s);
       this.icon(i, x + 17 * s, ry, 26 * s);
-      this.text(n, x + 44 * s, ry - 9 * s, 15 * s, { max: cw - 44 * s });
+      this.text(n, x + 44 * s, ry - 9 * s, (plain ? 15 : 16) * s, { max: cw - 44 * s, color: comic ? PAPER : plain ? '#fff' : '#f2d9a4' });
       this.text(t, x + 44 * s, ry + 9 * s, 13 * s, { color: PAPER, weight: 700, max: cw - 44 * s, alpha: 0.9 });
     });
     const modes = (x, y, cw, mh) => MODES.forEach((m, i) => {
       const on = state.mode === m.mode;
-      this.button('mode' + m.mode, x, y + i * (mh + 8 * s), cw, mh, m.name, { icon: m.icon, sub: m.text, size: 17 * s, fill: on ? '#6b52c8' : '#3b3166', foot: '#231b42', selected: on });
+      this.button('mode' + m.mode, x, y + i * (mh + 8 * s), cw, mh, this.words[m.name], { icon: m.icon, sub: this.words[m.text], size: 17 * s, fill: on ? '#6b52c8' : '#3b3166', foot: '#231b42', selected: on });
     });
-    const bots = (x, y, cw, bh) => { const gap = 8 * s, bw = (cw - gap * 2) / 3; BOTS.forEach(([n, d], i) => this.button('bots' + d, x + i * (bw + gap), y, bw, bh, n, { size: 14.5 * s, fill: state.bots === d ? '#6b52c8' : '#3b3166', foot: '#231b42', selected: state.bots === d, round: 13 })); };
+    const bots = (x, y, cw, bh) => { const gap = 8 * s, bw = (cw - gap * 2) / 3; BOTS.forEach(([n, d], i) => this.button('bots' + d, x + i * (bw + gap), y, bw, bh, n, { size: (plain ? 14.5 : 15.6) * s, fill: state.bots === d ? '#6b52c8' : '#3b3166', foot: '#231b42', selected: state.bots === d, round: 13 })); };
     const play = (x, y, cw, ph) => this.button('play', x, y, cw, ph, 'ИГРАТЬ', { size: 30 * s, fill: SUN, foot: SUN2, color: '#4a2500', round: 20 });
 
     if (wide) {
@@ -184,11 +252,10 @@ export class UI {
       const cw = right - left, size = Math.min((cw - 5 * 7 * s) / 6, 74 * s), ph = 62 * s, mh = 54 * s, tall = h > 640 * s;
       const sheet = bottom - ph - 50 * s - mh * 2 - 18 * s - size - 14 * s - (tall ? 82 * s : 0) - 56 * s;
       const f = g.createLinearGradient(0, sheet, 0, h);
-      f.addColorStop(0, '#43368a');
-      f.addColorStop(0.5, '#2c2359');
-      f.addColorStop(1, '#231b47');
-      this.rect(-6 * s, sheet - 5 * s, w + 12 * s, h - sheet + 60 * s, 30 * s, 'rgba(255,255,255,0.28)');
-      this.rect(-6 * s, sheet, w + 12 * s, h - sheet + 60 * s, 28 * s, f);
+      const tones = this.skin.sheet || ['#43368a', '#2c2359', '#231b47'];
+      tones.forEach((c, i) => f.addColorStop(i / 2, c));
+      this.rect(-6 * s, sheet - (plain ? 5 : 2) * s, w + 12 * s, h - sheet + 60 * s, 30 * s, plain ? 'rgba(255,255,255,0.28)' : this.skin.line);
+      this.rect(-6 * s, sheet + (comic ? 2 * s : 0), w + 12 * s, h - sheet + 60 * s, 28 * s, f);
       let y = bottom - ph;
       play(left, y, cw, ph);
       y -= 50 * s;
@@ -200,6 +267,33 @@ export class UI {
       if (tall) { y -= 74 * s; skills(left, y, cw); }
       card(left, sheet + 4 * s, cw);
     }
+  }
+
+  // Choice of the look: the fighter stands above in the style that is on now, every card changes it at once.
+  styles(state, busy, trouble) {
+    const { w, h, s, safe, wide, g } = this, pad = 16 * s, comic = this.style === 'comic', plain = this.style === 'toy', keys = Object.keys(STYLES), gap = 10 * s, ch = 66 * s;
+    const cw = wide ? Math.min(w * 0.4, 380 * s) : w - safe.left - safe.right - pad * 2, x = wide ? w - safe.right - pad - cw : safe.left + pad, total = 42 * s + keys.length * (ch + gap) + 62 * s, y0 = wide ? Math.max(safe.top + 8 * s, (h - total) / 2) : h - safe.bottom - pad * 0.8 - total;
+    if (!wide) {
+      this.rect(-6 * s, y0 - 18 * s, w + 12 * s, h - y0 + 80 * s, 30 * s, plain ? 'rgba(255,255,255,0.28)' : this.skin.line);
+      this.rect(-6 * s, y0 - 14 * s, w + 12 * s, h - y0 + 80 * s, 28 * s, this.fade(this.skin.sheet || ['#43368a', '#2c2359', '#231b47'], y0, h));
+    } else this.rect(x - 14 * s, y0 - 12 * s, cw + 28 * s, total + 24 * s, 24 * s, this.fade(this.skin.sheet || ['#43368a', '#2c2359', '#231b47'], y0, y0 + total), plain ? 'rgba(255,255,255,0.28)' : this.skin.line, 2 * s);
+    this.text(busy ? `Загружаем: ${busy}` : trouble || 'Стиль игры', x + 2 * s, y0 + 14 * s, (trouble ? 14 : 24) * s, { max: cw, color: comic ? PAPER : '#fff' });
+    keys.forEach((k, i) => {
+      const y = y0 + 42 * s + i * (ch + gap), on = k === state.style;
+      this.button('look.' + k, x, y, cw, ch, STYLES[k].name, { icon: 'look.' + k, sub: STYLES[k].text, size: 19 * s, fill: on ? '#6b52c8' : '#3b3166', foot: '#231b42', selected: on });
+    });
+    this.button('done', x, y0 + total - 58 * s, cw, 56 * s, 'Готово', { size: 24 * s, fill: SUN, foot: SUN2, color: '#4a2500', round: 20 });
+    this.text('ARENA', safe.left + pad, safe.top + pad * 0.8 + 20 * s, (plain ? 34 : 36) * s, { outline: (plain ? 6 : 5) * s, color: plain ? SUN : this.fade(this.skin.title, safe.top + 14 * s, safe.top + 46 * s) });
+  }
+
+  // Small sign of a style: a round spot in its colours.
+  spot(style, x, y, size) {
+    const [a, b, c] = { toy: ['#7ed957', '#ffcf33', '#6b52c8'], legends: ['#24385c', '#d99a34', '#7fd8ff'], comic: ['#ffd21e', '#ff3328', '#35c8ff'] }[style] || ['#444', '#888', '#ccc'], r = size / 2, g = this.g;
+    this.circle(x, y, r, this.fade([a, a], y - r, y + r), '#0d0a14', 2 * this.s);
+    g.save(); g.beginPath(); g.arc(x, y, r - 1.5 * this.s, 0, 6.2832); g.clip();
+    g.fillStyle = b; g.beginPath(); g.moveTo(x - r, y + r); g.lineTo(x + r, y - r * 0.5); g.lineTo(x + r, y + r); g.fill();
+    g.fillStyle = c; g.beginPath(); g.arc(x - r * 0.25, y - r * 0.25, r * 0.34, 0, 6.2832); g.fill();
+    g.restore();
   }
 
   // --- fight -----------------------------------------------------------------------------------------------------------
@@ -267,7 +361,7 @@ export class UI {
     const { s, g } = this, own = i === 0, ally = f.team === me.team, w = (own ? 66 : 54) * s, h = (own ? 12 : 10) * s, k = clamp(f.health / f.maxHealth, 0, 1), color = own ? OWN : ally ? ALLY : ENEMY;
     hero.bar = hero.bar === undefined ? k : k > hero.bar ? k : lerp(hero.bar, k, 0.12);
     const top = y - (own ? 12 : 6) * s;
-    this.text(own ? 'Вы' : HEROES[hero.id].name, x, top - 9 * s, (own ? 13 : 11) * s, { align: 'center', outline: 3 * s, color: own ? '#eaffef' : ally ? '#dcefff' : '#ffe0dc' });
+    this.text(own ? 'Вы' : this.hero(hero.id).name, x, top - 9 * s, (own ? 13 : 11) * s, { align: 'center', outline: 3 * s, color: own ? '#eaffef' : ally ? '#dcefff' : '#ffe0dc' });
     this.rect(x - w / 2 - 2 * s, top - 2 * s, w + 4 * s, h + 4 * s, 6 * s, INK);
     this.rect(x - w / 2, top, w, h, 4.5 * s, '#4b3b57');
     if (hero.bar > k) this.rect(x - w / 2, top, w * hero.bar, h, 4.5 * s, '#fff2c4');
@@ -293,7 +387,7 @@ export class UI {
   }
 
   scoreAcorns(sim, me) {
-    const { w, s, safe, g } = this, target = sim.content.acorns.target, a = sim.now[me.team === 0 ? 6 : 7], b = sim.now[me.team === 0 ? 7 : 6];
+    const plain = this.style === 'toy', { w, s, safe, g } = this, target = sim.content.acorns.target, a = sim.now[me.team === 0 ? 6 : 7], b = sim.now[me.team === 0 ? 7 : 6];
     const left = Math.max(0, (sim.content.acorns.duration - sim.tick) * TICK), cy = safe.top + 31 * s, half = 32 * s, bw = Math.min(118 * s, w / 2 - half - 66 * s);
     const side = (dir, value, color) => {
       const x = dir < 0 ? w / 2 - half - bw : w / 2 + half;
@@ -306,12 +400,12 @@ export class UI {
     };
     side(-1, a, ALLY);
     side(1, b, ENEMY);
-    this.rect(w / 2 - half, cy - 18 * s, half * 2, 36 * s, 12 * s, INK);
+    this.rect(w / 2 - half, cy - 18 * s, half * 2, 36 * s, 12 * s, INK, plain ? null : this.skin.line === '#0d0a14' ? '#ffffff' : this.skin.line, 1.4 * s);
     this.text(`${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`, w / 2, cy, 17 * s, { align: 'center' });
     const holder = sim.now[2];
     if (holder >= 0 && !sim.ended) {
       const t = Math.max(0, Math.ceil((sim.now[3] - sim.tick) * TICK)), ours = holder === me.team, beat = 1 + 0.12 * Math.max(0, Math.sin(this.time * 6.28));
-      this.text(ours ? 'Держим жёлуди!' : 'Враги держат жёлуди!', w / 2, cy + 40 * s, 17 * s, { align: 'center', outline: 5 * s, color: ours ? '#a9ddff' : '#ffc0b8' });
+      this.text(ours ? this.words.hold : this.words.lost, w / 2, cy + 40 * s, 17 * s, { align: 'center', outline: 5 * s, color: ours ? '#a9ddff' : '#ffc0b8' });
       this.text(String(t), w / 2, cy + 74 * s, 40 * s * beat, { align: 'center', outline: 8 * s, color: ours ? ALLY : ENEMY });
     }
   }
@@ -358,7 +452,7 @@ export class UI {
 
   // First matches only: what the two thumbs do.
   hint(c) {
-    const { s } = this, o = { align: 'center', outline: 4 * s, color: PAPER };
+    const { s } = this, o = { align: 'center', outline: 4 * s, color: '#fffaf0' };
     this.text('Бег', c.homeMove.x, c.homeMove.y - c.stickRadius - 14 * s, 15 * s, o);
     this.text('Коснитесь: выстрел', c.homeAttack.x - 14 * s, c.homeAttack.y + c.homeAttack.r + 16 * s, 12.5 * s, { ...o, max: 170 * s });
     this.text('Потяните: прицел', c.homeAttack.x - 14 * s, c.homeAttack.y + c.homeAttack.r + 31 * s, 12.5 * s, { ...o, max: 170 * s });
@@ -411,8 +505,8 @@ export class UI {
     const total = 74 * s + 24 * s + rows.length * rh + 82 * s, y0 = Math.max(safe.top + 6 * s, (h - total) / 2), x = (w - pw) / 2;
     if (won) for (let i = 0; i < 12; i++) { const a = this.time * 0.35 + (i / 12) * 6.283; g.save(); g.translate(w / 2, y0 + 36 * s); g.rotate(a); g.fillStyle = 'rgba(255,217,74,0.13)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(-34 * s, -330 * s); g.lineTo(34 * s, -330 * s); g.fill(); g.restore(); }
     this.text(title, w / 2, y0 + 34 * s, 46 * s * (0.6 + 0.4 * k), { align: 'center', outline: 9 * s, color: won ? SUN : draw ? '#fff' : '#ff9a8c' });
-    const y = y0 + 74 * s, cols = beast ? [['Победы', 'kills'], ['Урон', 'damage']] : [['Победы', 'kills'], ['Выбыл', 'deaths'], ['Урон', 'damage'], ['Жёлуди', 'collected']], cw = Math.min(66 * s, (pw - 130 * s) / cols.length);
-    cols.forEach(([n], c) => this.text(n, x + pw - (cols.length - c - 0.5) * cw - 6 * s, y + 8 * s, 12 * s, { align: 'center', color: PAPER, weight: 700 }));
+    const y = y0 + 74 * s, cols = beast ? [['Победы', 'kills'], ['Урон', 'damage']] : [['Победы', 'kills'], ['Выбыл', 'deaths'], ['Урон', 'damage'], [this.words.column, 'collected']], cw = Math.min(66 * s, (pw - 130 * s) / cols.length);
+    cols.forEach(([n], c) => this.text(n, x + pw - (cols.length - c - 0.5) * cw - 6 * s, y + 8 * s, 12 * s, { align: 'center', color: '#fffaf0', weight: 700 }));
     rows.forEach((f, r) => {
       const ry = y + 20 * s + r * rh, own = f.i === 0, ally = f.team === me.team, id = sim.content.fighters[f.def].id;
       this.rect(x, ry, pw, rh - 4 * s, 11 * s, own ? '#2f7d58' : beast ? '#3b3166' : ally ? '#2b5688' : '#83384c');

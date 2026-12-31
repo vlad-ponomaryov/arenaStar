@@ -5,18 +5,19 @@ import { UI } from './ui.js';
 import { Controls } from './input.js';
 import { MODE } from './sim.js';
 import { Hero } from './heroes.js';
-import { toy } from './look.js';
+import { STYLES } from './styles.js';
 
 export class Game {
-  constructor({ renderer, uiCanvas, sim, assets, sound, store = {} }) {
+  constructor({ renderer, uiCanvas, sim, assets, sound, store = {}, style = 'toy' }) {
     Object.assign(this, { renderer, sim, assets, sound, store });
-    this.world = new World(renderer, assets);
+    this.world = new World(renderer, assets, style);
     this.ui = new UI(uiCanvas, assets);
     this.controls = new Controls();
     this.order = sim.content.fighters.map((f) => f.id);
-    this.state = { screen: 'menu', fighter: 0, mode: MODE.acorns, bots: 1, sound: true, wins: 0, games: 0, ...store.load?.() };
+    this.state = { screen: 'menu', fighter: 0, mode: MODE.acorns, bots: 1, sound: true, wins: 0, games: 0, ...store.load?.(), style };
     this.state.screen = 'menu';
     this.slow = 0;
+    this.ui.setStyle(style);
   }
 
   resize(w, h, ratio, uiRatio = ratio) {
@@ -25,11 +26,26 @@ export class Game {
     this.ui.resize(w, h, uiRatio);
     this.world.resize(w, h);
     this.controls.layout(w, h, this.ui.safe);
-    this.w = w;
-    this.h = h;
+    Object.assign(this, { w, h, ratio, uiRatio });
   }
 
-  save() { const { fighter, mode, bots, sound, wins, games } = this.state; this.store.save?.({ fighter, mode, bots, sound, wins, games }); }
+  save() { const { fighter, mode, bots, sound, wins, games, style } = this.state; this.store.save?.({ fighter, mode, bots, sound, wins, games, style }); }
+
+  // Another look: loads its pack the first time (needPack comes from the page), then rebuilds the menu and the small portraits.
+  async setStyle(style) {
+    if (!STYLES[style] || this.busy) return;
+    this.busy = STYLES[style].name;
+    try { await this.needPack?.(STYLES[style].pack, (k) => { this.busy = `${STYLES[style].name}, ${Math.round(k * 100)}%`; }); } catch (e) { this.busy = null; this.trouble = 'Не получилось загрузить стиль. Проверьте связь и попробуйте ещё раз.'; console.error(e); return; }
+    this.busy = null;
+    this.trouble = null;
+    this.state.style = style;
+    this.world.setStyle(style);
+    this.ui.setStyle(style);
+    this.makeFaces(160, this.toCanvas);
+    this.resize(this.w, this.h, this.ratio, this.uiRatio);
+    if (this.state.screen === 'menu' || this.state.screen === 'styles') { const s = this.state.screen; this.openMenu(); this.state.screen = s; }
+    this.save();
+  }
 
   openMenu() {
     if (this.state.screen !== 'menu') this.world.clear();
@@ -52,7 +68,7 @@ export class Game {
     this.state.screen = 'fight';
     this.state.games++;
     this.endAge = 0;
-    this.ui.banner = { title: this.state.mode === MODE.acorns ? 'Жёлуди' : 'Последний зверь', sub: this.state.mode === MODE.acorns ? `Соберите ${content.acorns.target} жёлудей и удержите их` : 'Ломайте сундуки и берегитесь тумана', time: 2.6, age: 0, color: '#ffcf33' };
+    this.ui.banner = { title: this.state.mode === MODE.acorns ? this.ui.words.goal : this.ui.words.beast, sub: this.state.mode === MODE.acorns ? this.ui.words.gather(content.acorns.target) : 'Ломайте сундуки и берегитесь тумана', time: 2.6, age: 0, color: '#ffcf33' };
     this.sound?.play('start');
     this.save();
   }
@@ -62,7 +78,7 @@ export class Game {
     this.sound?.unlock();
     if (this.ui.press(x, y)) { this.uiTouch = id; return; }
     if (this.state.screen === 'fight') this.controls.down(id, x, y);
-    else if (this.state.screen === 'menu') this.spin = { id, x, turn: this.turn || 0 };
+    else if (this.state.screen === 'menu' || this.state.screen === 'styles') this.spin = { id, x, turn: this.turn || 0 };
   }
 
   drag(id, x, y) {
@@ -84,7 +100,11 @@ export class Game {
   act(id) {
     const s = this.state;
     if (id !== 'play') this.sound?.play('button');
-    if (id.startsWith('hero')) { s.fighter = +id.slice(4); this.turn = 0; this.world.showcase(this.order[s.fighter]); this.sound?.hero(this.order[s.fighter], 'vo_effort', 0.8); }
+    if (this.busy && id !== 'sound') return;
+    if (id === 'style') s.screen = 'styles';
+    else if (id === 'done') s.screen = 'menu';
+    else if (id.startsWith('look.')) this.setStyle(id.slice(5));
+    else if (id.startsWith('hero')) { s.fighter = +id.slice(4); this.turn = 0; this.world.showcase(this.order[s.fighter]); this.sound?.hero(this.order[s.fighter], 'vo_effort', 0.8); }
     else if (id.startsWith('mode')) s.mode = +id.slice(4);
     else if (id.startsWith('bots')) s.bots = +id.slice(4);
     else if (id === 'sound') { s.sound = !s.sound; if (this.sound) { this.sound.on = s.sound; this.sound.apply(); } }
@@ -109,9 +129,9 @@ export class Game {
     const { state: s, ui, world, sim } = this;
     dt = Math.min(dt, 0.1);
     ui.begin(dt);
-    if (s.screen === 'menu') {
+    if (s.screen === 'menu' || s.screen === 'styles') {
       world.renderShowcase(dt, { turn: this.turn, shiftX: 0, shiftY: ui.wide ? 0 : 0.225 });
-      ui.menu(s, this.order, sim.content);
+      if (s.screen === 'styles') ui.styles(s, this.busy, this.trouble); else ui.menu(s, this.order, sim.content);
     } else {
       if (s.screen === 'fight') sim.advance(sim.ended ? 0 : dt, () => this.controls.consume(), () => world.react(sim.events, this.sound));
       world.render(s.screen === 'pause' ? 0 : dt, s.screen === 'fight' && !sim.ended ? this.controls.aim(null) : null);
@@ -128,11 +148,12 @@ export class Game {
         if (this.endAge > 1.5) ui.results(sim, this.endAge - 1.5);
       }
     }
-    this.sound?.updateMusic(s.screen !== 'menu');
+    this.sound?.updateMusic(s.screen !== 'menu' && s.screen !== 'styles');
   }
 
   // Small pictures of the fighters for buttons and tables, taken from the real models.
   makeFaces(size, toCanvas) {
+    this.toCanvas = toCanvas;
     const target = new THREE.WebGLRenderTarget(size, size), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, 1, 0.1, 20), pixels = new Uint8Array(size * size * 4);
     scene.add(new THREE.HemisphereLight(0xffffff, 0xb79a80, 1.9));
     const sun = new THREE.DirectionalLight(0xfff0d8, 2.4);
@@ -141,12 +162,12 @@ export class Game {
     const shadows = this.renderer.shadowMap.enabled;
     this.renderer.shadowMap.enabled = false;
     for (const id of this.order) {
-      const h = new Hero(this.assets, id);
+      const h = new Hero(this.assets, id, this.world.style);
       h.yaw = 0.35;
       h.update(0.0001, { heading: 0.35 });
       scene.add(h.group);
-      const y = 1.55 * h.scale;
-      camera.position.set(0, y + 0.25, 4.1 * h.scale * (id === 'kora' ? 1.25 : 1));
+      const people = h.rig.delta, y = (people ? 1.62 : 1.55) * h.scale;
+      camera.position.set(0, y + (people ? 0.05 : 0.25), (people ? 2.0 : 4.1) * h.scale * (id === 'kora' && !people ? 1.25 : 1));
       camera.lookAt(0, y, 0);
       this.renderer.setRenderTarget(target);
       this.renderer.setClearColor(0x000000, 0);

@@ -23,15 +23,21 @@ export class Effects {
   constructor(scene) {
     this.live = [];
     this.now = [];
+    this.real = { value: 0 }; // 1 = sparks and smoke instead of stars and puffs, 2 = printed comic shapes
     const [g, at] = quads(MAX, { iAt: 4, iColor: 4, iForm: 4 });
     this.at = at;
     this.sprites = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      ...blend,
+      ...blend, uniforms: { uReal: this.real },
       vertexShader: `attribute vec4 iAt; attribute vec4 iColor; attribute vec4 iForm; varying vec2 vUv; varying vec4 vColor; varying vec4 vForm;
         void main() { vUv = position.xy; vColor = iColor; vForm = iForm; float s = sin(iForm.y), c = cos(iForm.y);
           vec4 v = viewMatrix * vec4(iAt.xyz, 1.0); v.xy += mat2(c, s, -s, c) * position.xy * iAt.w * vec2(1.0, iForm.w); gl_Position = projectionMatrix * v; }`,
-      fragmentShader: `varying vec2 vUv; varying vec4 vColor; varying vec4 vForm;
-        void main() { float d = length(vUv), a = 0.0; vec3 c = vColor.rgb; float k = vForm.x;
+      fragmentShader: `varying vec2 vUv; varying vec4 vColor; varying vec4 vForm; uniform float uReal;
+        void main() { float d = length(vUv), a = 0.0; vec3 c = vColor.rgb; float k = vForm.x, more = vForm.z;
+          bool real = uReal > 0.5 && uReal < 1.5;
+          if (real && k > 1.5 && k < 2.5) { vec2 q = abs(vUv) + 0.02; float f = pow(clamp(1.0 - d, 0.0, 1.0), 2.0); a = f * clamp(0.028 / (q.x * q.y + 0.012), 0.0, 1.0); c = mix(c, vec3(1.0), 0.6 * f); more = 0.9; }
+          else if (real && k > 3.5 && k < 4.5) { a = pow(clamp(1.0 - d, 0.0, 1.0), 1.3) * 0.5; c *= vec3(0.62, 0.58, 0.6); }
+          else if (real && k > 0.5 && k < 1.5) { a = pow(clamp(1.0 - d, 0.0, 1.0), 1.2); c = mix(c, vec3(1.0), 0.7 * pow(clamp(1.0 - d, 0.0, 1.0), 3.0)); more = 0.8; }
+          else
           if (k < 0.5) a = pow(clamp(1.0 - d, 0.0, 1.0), 1.7);
           else if (k < 1.5) { a = 1.0 - smoothstep(0.86, 0.98, d); c = mix(c, vec3(1.0), 0.75 * (1.0 - smoothstep(0.1, 0.42, length(vUv - vec2(-0.28, 0.32))))); c *= 1.0 - 0.3 * smoothstep(0.55, 0.95, d); }
           else if (k < 2.5) { float t = atan(vUv.x, vUv.y); float r = 0.42 + 0.5 * pow(abs(cos(t * 2.5)), 2.2); a = 1.0 - smoothstep(r - 0.1, r, d); c = mix(c, vec3(1.0), 0.5 * (1.0 - smoothstep(0.0, 0.5, d))); }
@@ -42,7 +48,7 @@ export class Effects {
           a *= vColor.a; if (a < 0.004) discard;
           gl_FragColor = vec4(c, 1.0);
           #include <colorspace_fragment>
-          gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1.0 - vForm.z)); }`,
+          gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1.0 - more)); }`,
     }));
     const [m, mat] = quads(MAX_MARKS, { iAt: 4, iColor: 4, iForm: 4 });
     this.mat = mat;

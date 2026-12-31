@@ -54,7 +54,7 @@ export function dress(material, { rim = 0.35, rimColor = 0xfff2d8, lift = 0, sno
   return material;
 }
 
-export const shared = { time: { value: 0 } };
+export const shared = { time: { value: 0 }, dot: { value: 5 } };
 
 export function toy(options = {}) {
   const { rim, rimColor, lift, snow, shine = 0, ...rest } = options;

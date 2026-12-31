@@ -1,6 +1,10 @@
 // The picture of a match: camera, light, map, fighters, projectiles, areas, pickups and the reaction to every event.
 import * as THREE from 'three';
 import { ArenaMap } from './map.js';
+import { Realm } from './realm.js';
+import { mood } from './paint.js';
+import { STYLES } from './styles.js';
+import { makeShrine } from './shrine.js';
 import { Hero, HEROES } from './heroes.js';
 import { Effects, DOT, BALL, STAR, RING, PUFF, CHIP, CROSS, DISC, TELEGRAPH, CONE, LANE, SHADOW, TEAM as RING_MARK, MARK } from './fx.js';
 import { TEAM, THEMES, themeOf, shared, toy, dress, roundedBox, merge, paint, clamp, lerp, random } from './look.js';
@@ -12,7 +16,7 @@ const heading = (x, y) => Math.atan2(x, -y);
 const DELIVERY = { projectile: 1, cone: 2, dash: 3, self: 4, buff: 5, lob: 6, place: 7, hook: 8 };
 
 export class World {
-  constructor(renderer, assets) {
+  constructor(renderer, assets, style = 'toy') {
     this.renderer = renderer;
     this.assets = assets;
     this.scene = new THREE.Scene();
@@ -32,6 +36,13 @@ export class World {
     this.texts = [];
     this.shots = this.pool(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), 160);
     this.acorns = this.pool(assets.mesh('env.acorn').geometry, toy({ rim: 0.5, shine: 0.3 }), 40);
+    const gem = (tones) => { // cut crystal, 1 high, stands on its point
+      const g = new THREE.CylinderGeometry(0.3, 0.24, 0.42, 6, 1, true).translate(0, 0.52, 0), top = new THREE.ConeGeometry(0.3, 0.27, 6, 1, true).translate(0, 0.865, 0), low = new THREE.ConeGeometry(0.24, 0.31, 6, 1, true).rotateX(Math.PI).translate(0, 0.155, 0);
+      const m = merge([g, top, low].map((x) => { const f = x.toNonIndexed(); f.computeVertexNormals(); f.deleteAttribute('uv'); let k = 0; return paint(f, () => tones[Math.floor(k++ / 3) % tones.length]); }));
+      return m;
+    };
+    this.gems = this.pool(gem([0x37c4ff, 0x7fe4ff, 0x2a9cf0, 0xb4f4ff]), toy({ rim: 0.9, lift: 0.55, shine: 0.9 }), 40);
+    this.suns = this.pool(gem([0xffb42e, 0xffd868, 0xff9a1c, 0xfff0b0]), toy({ rim: 0.9, lift: 0.55, shine: 0.9 }), 12);
     this.golden = this.pool(assets.mesh('env.acorn_gold').geometry, toy({ rim: 0.7, shine: 0.6 }), 12);
     this.berries = this.pool(paint(new THREE.IcosahedronGeometry(0.2, 2), 0xff3f86), toy({ rim: 0.6, shine: 0.5 }), 64);
     this.flasks = this.pool(assets.mesh('kit.flask').geometry, toy({ rim: 0.6, lift: 0.35 }), 24);
@@ -76,6 +87,18 @@ export class World {
     this.mist.renderOrder = 3;
     this.mist.visible = false;
     this.scene.add(this.mist);
+    this.setStyle(style);
+  }
+
+  // Another look for everything that is built from now on; call showcase() or begin() after it.
+  setStyle(style) {
+    this.clear();
+    if (this.stage) { this.scene.remove(this.stage); this.stage.traverse((o) => { if (o.isMesh) { o.material.dispose(); o.geometry.dispose(); } }); this.stage = null; }
+    this.style = style;
+    this.lookNow = STYLES[style];
+    this.renderer.toneMapping = this.lookNow.tone ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    this.renderer.toneMappingExposure = this.lookNow.tone || 1;
+    this.fx.real.value = style === 'legends' ? 1 : style === 'comic' ? 2 : 0;
   }
 
   // Many copies of one shape, filled anew every frame.
@@ -96,7 +119,8 @@ export class World {
   }
 
   light(theme) {
-    const t = THEMES[theme];
+    const t = (this.lookNow.places || THEMES)[theme];
+    if (t.key) { mood.uKey.value.setHex(t.key); mood.uCool.value.setHex(t.cool); }
     this.scene.background = new THREE.Color(t.sky);
     this.hemi.color.setHex(t.hemiSky);
     this.hemi.groundColor.setHex(t.hemiGround);
@@ -113,17 +137,17 @@ export class World {
     this.texts.length = 0;
     this.mist.visible = false;
     for (const d of this.domes) d.visible = false;
-    for (const p of [this.shots, this.acorns, this.golden, this.berries, this.flasks, this.bangs, this.rollers, this.mines]) p.count = 0;
+    for (const p of [this.shots, this.acorns, this.golden, this.gems, this.suns, this.berries, this.flasks, this.bangs, this.rollers, this.mines]) p.count = 0;
   }
 
   begin(sim) {
     this.clear();
     this.sim = sim;
-    this.map = new ArenaMap(this.assets, sim.map);
+    this.map = this.lookNow.places ? new Realm(this.assets, sim.map, this.lookNow) : new ArenaMap(this.assets, sim.map);
     this.scene.add(this.map.group);
     this.light(themeOf(sim.map.id));
     for (let i = 0; i < sim.count; i++) {
-      const f = sim.fighter(i), h = new Hero(this.assets, sim.content.fighters[f.def].id);
+      const f = sim.fighter(i), h = new Hero(this.assets, sim.content.fighters[f.def].id, this.style);
       h.yaw = heading(f.fx, f.fy);
       h.shown = 1;
       h.x = f.x;
@@ -336,7 +360,7 @@ export class World {
     shared.time.value += dt;
     const { sim, fx } = this, tick = sim.tick + sim.alpha - 1;
     fx.begin();
-    for (const p of [this.shots, this.acorns, this.golden, this.berries, this.flasks, this.bangs, this.rollers, this.mines]) p.count = 0;
+    for (const p of [this.shots, this.acorns, this.golden, this.gems, this.suns, this.berries, this.flasks, this.bangs, this.rollers, this.mines]) p.count = 0;
     const me = sim.fighter(0), at = {};
     this.heroes.forEach((h, i) => {
       const f = sim.fighter(i);
@@ -367,6 +391,7 @@ export class World {
       if (f.ult >= ability.ultCharge && i !== 0 && f.team !== me.team) fx.glow(at.x, 0.3, -at.y, 0.9, 0xffd94a, 0.3, DOT);
     });
     for (const [x, h, y, size, color] of this.map.glows) if (Math.abs(x - this.focus.x) < 14 && Math.abs(y + this.focus.z) < 18) fx.glow(x, h, -y, size * (1 + Math.sin(shared.time.value * 7 + x + y) * 0.04), color, 0.42, DOT);
+    if (this.map.flames) for (const [x, h, y] of this.map.flames) if (Math.abs(x - this.focus.x) < 14 && Math.abs(y + this.focus.z) < 18) this.flame(x, h, -y, 1);
     const mine = this.heroes[0];
     this.map.see.value.set(mine.x, -mine.y, 2.4, lerp(this.map.see.value.w, me.alive && me.inBush ? 1 : 0, 1 - Math.exp(-dt * 10)));
 
@@ -384,13 +409,22 @@ export class World {
     }
     if (aim && me.alive) this.drawAim(sim, fx, me, aim, mine);
     fx.end(dt);
-    for (const p of [this.shots, this.acorns, this.golden, this.berries, this.flasks, this.bangs, this.rollers, this.mines]) {
+    for (const p of [this.shots, this.acorns, this.golden, this.gems, this.suns, this.berries, this.flasks, this.bangs, this.rollers, this.mines]) {
       p.instanceMatrix.needsUpdate = true;
       if (p.instanceColor) p.instanceColor.needsUpdate = true;
     }
     this.hurtFlash = Math.max(0, (this.hurtFlash || 0) - dt * 3);
     this.look(mine.x, mine.y, dt);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  // A small fire: three tongues that never repeat.
+  flame(x, y, z, size) {
+    const t = shared.time.value;
+    for (let k = 0; k < 4; k++) {
+      const p = (t * 1.5 + k * 0.25 + x * 0.37 + z * 0.21) % 1, w = Math.sin(t * 7 + k * 2 + x) * 0.05 * p;
+      this.fx.glow(x + w, y + p * 0.42 * size, z, (0.2 - p * 0.13) * size, p < 0.4 ? 0xffc860 : 0xff6a1c, 0.95 * (1 - p), DOT, 1, 0, 1.5);
+    }
   }
 
   drawAim(sim, fx, me, aim, mine) {
@@ -481,7 +515,12 @@ export class World {
       const t = shared.time.value * 2.2 + p.key, drop = clamp((tick - p.spawn) / 9, 0, 1), y = 0.2 + Math.abs(Math.sin(t)) * 0.12 + Math.sin(drop * Math.PI) * 0.9;
       this.fx.mark(SHADOW, p.x, p.y, 0.34, 0x2a1b3a, 0.45);
       if (p.kind === 1) { this.put(this.berries, p.x, y + 0.15, -p.y, t, 1); this.fx.glow(p.x, y + 0.15, -p.y, 0.55, 0xff6aa8, 0.4); }
-      else if (p.value > 1) { this.put(this.golden, p.x, y, -p.y, t * 0.6, this.unit('env.acorn_gold', 0.8)); this.fx.glow(p.x, y + 0.35, -p.y, 0.95, 0xffd34d, 0.55); }
+      else if (this.lookNow.places) {
+        const big = p.value > 1;
+        this.put(big ? this.suns : this.gems, p.x, y + 0.02, -p.y, t * 0.6, big ? 0.95 : 0.7);
+        this.fx.glow(p.x, y + 0.35, -p.y, big ? 1.2 : 0.8, big ? 0xffc040 : 0x3fc8ff, 0.5);
+        this.fx.glow(p.x + Math.sin(t * 2) * 0.16, y + 0.55, -p.y, 0.16, 0xffffff, 0.5 + 0.5 * Math.sin(t * 3), STAR);
+      } else if (p.value > 1) { this.put(this.golden, p.x, y, -p.y, t * 0.6, this.unit('env.acorn_gold', 0.8)); this.fx.glow(p.x, y + 0.35, -p.y, 0.95, 0xffd34d, 0.55); }
       else { this.put(this.acorns, p.x, y, -p.y, t * 0.6, this.unit('env.acorn', 0.56)); this.fx.glow(p.x, y + 0.25, -p.y, 0.55, 0xffd98a, 0.3); }
     }
   }
@@ -497,14 +536,14 @@ export class World {
   showcase(id) {
     this.clear();
     this.sim = null;
+    this.scene.fog = null;
     this.light('glade');
-    this.stage ??= this.makeStage();
+    this.stage ??= this.lookNow.places ? makeShrine(this.assets, this.lookNow) : this.makeStage();
     this.scene.add(this.stage);
-    const h = new Hero(this.assets, id);
+    const h = new Hero(this.assets, id, this.style);
     this.heroes = [h];
     h.group.position.set(0, 0.2, 0);
-    this.hemi.intensity = 2.3;
-    this.sun.intensity = 2.9;
+    if (!this.lookNow.places) { this.hemi.intensity = 2.3; this.sun.intensity = 2.9; } else if (this.stage.userData.light) this.stage.userData.light(this);
     this.scene.add(h.group);
     this.pick = 1;
   }
@@ -554,12 +593,12 @@ export class World {
       this.pick = Math.max(0, this.pick - dt * 2.6);
       h.group.scale.setScalar(1 + Math.sin(this.pick * Math.PI) * 0.1);
     }
-    for (let i = 0; i < 9; i++) { const t = shared.time.value * 0.35 + i * 1.7; fx.glow(Math.sin(t * 1.1 + i) * 3.4, 0.9 + ((i * 0.37 + t * 0.4) % 1) * 2.4, -1.5 + Math.cos(t * 0.8 + i * 2) * 2, 0.07 + (i % 3) * 0.025, 0xfff3a8, 0.75); }
+    if (this.stage?.userData.frame) this.stage.userData.frame(this, fx);
+    else for (let i = 0; i < 9; i++) { const t = shared.time.value * 0.35 + i * 1.7; fx.glow(Math.sin(t * 1.1 + i) * 3.4, 0.9 + ((i * 0.37 + t * 0.4) % 1) * 2.4, -1.5 + Math.cos(t * 0.8 + i * 2) * 2, 0.07 + (i % 3) * 0.025, 0xfff3a8, 0.75); }
     fx.end(dt);
     const wide = c.aspect > 1.15;
     c.fov = wide ? 27 : 36;
-    c.position.set(0, wide ? 2.1 : 2.5, wide ? 7 : 9.4);
-    c.lookAt(0, wide ? 1.1 : 1.02, 0);
+    if (this.lookNow.places) { c.position.set(0, wide ? 1.35 : 1.6, wide ? 7.6 : 10.2); c.lookAt(0, wide ? 1.3 : 1.2, 0); } else { c.position.set(0, wide ? 2.1 : 2.5, wide ? 7 : 9.4); c.lookAt(0, wide ? 1.1 : 1.02, 0); }
     if (view.shiftX || view.shiftY) c.setViewOffset(this.width, this.height, view.shiftX * this.width, view.shiftY * this.height, this.width, this.height); else c.clearViewOffset();
     c.updateProjectionMatrix();
     this.sun.position.set(-4.5, 8, 6.5);
@@ -571,6 +610,7 @@ export class World {
   }
 
   leaveShowcase() {
+    this.scene.fog = null;
     if (this.stage) this.scene.remove(this.stage);
     this.camera.clearViewOffset();
     this.resize(this.width, this.height);
