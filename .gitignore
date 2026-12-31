@@ -48,6 +48,9 @@ crashlytics-build.properties
 
 # Server (.NET, outside Unity): keep our project files, ignore build output (Server-Spec 5.2)
 !Server/**/*.csproj
+!Web/**/*.csproj
+Web/**/bin/
+Web/**/obj/
 Server/**/bin/
 Server/**/obj/
 
