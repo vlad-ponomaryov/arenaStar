@@ -61,9 +61,12 @@ async function start() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // The first visit opens in the grown-up style with the choice on the screen; later the one the player picked.
-  const saved = store.load().style, style = STYLES[saved] ? saved : 'legends', extra = STYLES[style].pack, part = [0, 0];
+  const saved = store.load().style;
+  let style = STYLES[saved] ? saved : 'legends';
+  const extra = STYLES[style].pack, part = [0, 0];
   const got = (i, k) => { part[i] = k; progress('assets', extra ? part[0] * 0.4 + part[1] * 0.6 : part[0]); };
-  const [sim, pack, more] = await Promise.all([loadSim(), loadBytes('assets.bin', (k) => got(0, k), 3.7e6), extra ? loadBytes(extra, (k) => got(1, k), 5.8e6) : null]);
+  const [sim, pack, more] = await Promise.all([loadSim(), loadBytes('assets.bin', (k) => got(0, k), 3.7e6), extra ? loadBytes(extra, (k) => got(1, k), 5.8e6).catch(() => null) : null]);
+  if (extra && !more) style = 'toy'; // the second pack did not come: the look that needs only the first one
   const assets = new Assets(pack.buffer, (bytes) => createImageBitmap(new Blob([bytes], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).catch(() => createImageBitmap(new Blob([bytes], { type: 'image/webp' }))));
   if (more) assets.extend(more.buffer);
   await assets.loadImages((k) => progress('pictures', k));
