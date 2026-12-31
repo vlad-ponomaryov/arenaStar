@@ -123,6 +123,27 @@ namespace Arena.Tests.EditMode.Net.Server
         }
 
         [Test]
+        public void LatePress_DoesNotSwallowThePressOfTheNextTick()
+        {
+            var b = new SlotInputBuffer(Ahead, Repeat);
+            b.Take(0, out _); // missing
+            b.Receive(0, Move(0f, InputButtons.Trick), 1); // late press of tick 0
+            b.Receive(1, Move(0f), 1);
+            b.Receive(2, Move(0f, InputButtons.Trick), 1); // the player's next press, already here
+            int edges = 0;
+            bool held = false;
+            for (int tick = 1; tick <= 4; tick++)
+            {
+                if (tick > 2) b.Receive(tick, Move(0f), tick);
+                bool pressed = b.Take(tick, out _).Has(InputButtons.Trick);
+                if (pressed && !held) edges++;
+                held = pressed;
+            }
+            Assert.AreEqual(2, edges, "both presses reach the simulation as rising edges (D-006)");
+            Assert.AreEqual(0, b.PendingCount);
+        }
+
+        [Test]
         public void LatePresses_OneAimedPressPerTick_AttackBeforeUlt()
         {
             var b = new SlotInputBuffer(Ahead, Repeat);
