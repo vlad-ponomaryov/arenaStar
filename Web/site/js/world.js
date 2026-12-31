@@ -1,0 +1,560 @@
+// The picture of a match: camera, light, map, fighters, projectiles, areas, pickups and the reaction to every event.
+import * as THREE from 'three';
+import { ArenaMap } from './map.js';
+import { Hero, HEROES } from './heroes.js';
+import { Effects, DOT, BALL, STAR, RING, PUFF, CHIP, CROSS, DISC, TELEGRAPH, CONE, LANE, SHADOW, TEAM as RING_MARK, MARK } from './fx.js';
+import { TEAM, THEMES, shared, toy, dress, roundedBox, merge, paint, clamp, lerp } from './look.js';
+import { EVENT, MODE, TICK } from './sim.js';
+
+const V = new THREE.Vector3(), W = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), C = new THREE.Color();
+const PITCH = (55 * Math.PI) / 180;
+const heading = (x, y) => Math.atan2(x, -y);
+const DELIVERY = { projectile: 1, cone: 2, dash: 3, self: 4, buff: 5, lob: 6, place: 7, hook: 8 };
+
+export class World {
+  constructor(renderer, assets) {
+    this.renderer = renderer;
+    this.assets = assets;
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(35, 1, 1, 90);
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
+    this.sun = new THREE.DirectionalLight(0xffffff, 1);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(1536, 1536);
+    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.normalBias = 0.03;
+    this.sun.shadow.radius = 3;
+    this.scene.add(this.hemi, this.sun, this.sun.target);
+    this.fx = new Effects(this.scene);
+    this.heroes = [];
+    this.focus = new THREE.Vector3();
+    this.shake = 0;
+    this.texts = [];
+    this.shots = this.pool(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), 160);
+    this.acorns = this.pool(assets.mesh('env.acorn').geometry, toy({ rim: 0.5, shine: 0.3 }), 40);
+    this.golden = this.pool(assets.mesh('env.acorn_gold').geometry, toy({ rim: 0.7, shine: 0.6 }), 12);
+    this.berries = this.pool(paint(new THREE.IcosahedronGeometry(0.2, 2), 0xff3f86), toy({ rim: 0.6, shine: 0.5 }), 64);
+    this.flasks = this.pool(assets.mesh('weapon.kora').geometry, toy({ rim: 0.6, shine: 0.6 }), 24);
+    const roller = merge([paint(new THREE.IcosahedronGeometry(0.62, 1), (v) => (Math.sin(v.x * 9) + Math.sin(v.y * 9) > 0 ? 0xff7ac0 : 0xffe06b)), paint(new THREE.TorusGeometry(0.66, 0.08, 6, 20), 0xffffff)]);
+    this.rollers = this.pool(roller, toy({ rim: 0.7, shine: 0.9 }), 6);
+    const mine = merge([paint(new THREE.CylinderGeometry(0.3, 0.36, 0.2, 12).translate(0, 0.1, 0), 0xff5fae), paint(new THREE.SphereGeometry(0.2, 12, 8).translate(0, 0.24, 0), 0xffe06b)]);
+    this.mines = this.pool(mine, toy({ rim: 0.5 }), 12);
+    this.dome = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { uTime: shared.time, uColor: { value: new THREE.Color(0xffc24a) } },
+      vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vP; void main() { vec4 w = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-w.xyz); vP = position; gl_Position = projectionMatrix * w; }',
+      fragmentShader: `uniform float uTime; uniform vec3 uColor; varying vec3 vN; varying vec3 vV; varying vec3 vP;
+        void main() { float edge = pow(1.0 - abs(dot(vN, vV)), 2.0); float flow = 0.5 + 0.5 * sin(vP.y * 14.0 - uTime * 3.0 + sin(vP.x * 6.0) * 1.5);
+          gl_FragColor = vec4(mix(uColor, vec3(1.0), edge * 0.6), 0.12 + edge * 0.6 + flow * 0.07);
+          #include <colorspace_fragment>
+        }`,
+    });
+    this.domes = Array.from({ length: 3 }, () => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), this.dome);
+      m.visible = false;
+      m.renderOrder = 4;
+      this.scene.add(m);
+      return m;
+    });
+    this.mist = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { uTime: shared.time, uSafe: { value: new THREE.Vector4() } },
+      vertexShader: 'varying vec2 vAt; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vAt = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `uniform float uTime; uniform vec4 uSafe; varying vec2 vAt;
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
+        float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+        void main() { vec2 lo = uSafe.xy - vAt, hi = vAt - uSafe.zw; float out1 = max(max(lo.x, hi.x), max(lo.y, hi.y));
+          float n = noise(vAt * 0.7 + uTime * 0.25) * 0.6 + noise(vAt * 1.6 - uTime * 0.35) * 0.4;
+          float a = smoothstep(0.0, 1.4, out1 + n * 0.9 - 0.45); if (a < 0.01) discard;
+          vec3 c = mix(vec3(0.27, 0.12, 0.5), vec3(0.75, 0.42, 1.0), n);
+          float rim = smoothstep(0.5, 0.0, abs(out1 - 0.1)) * 0.5;
+          gl_FragColor = vec4(c + rim, a * 0.8);
+          #include <colorspace_fragment>
+        }` }));
+    this.mist.position.y = 0.95;
+    this.mist.renderOrder = 3;
+    this.mist.visible = false;
+    this.scene.add(this.mist);
+  }
+
+  // Many copies of one shape, filled anew every frame.
+  pool(geometry, material, count) {
+    const m = new THREE.InstancedMesh(geometry, material, count);
+    m.setColorAt(0, C.setHex(0xffffff));
+    m.frustumCulled = false;
+    m.castShadow = !(material instanceof THREE.MeshBasicMaterial);
+    m.count = 0;
+    this.scene.add(m);
+    return m;
+  }
+
+  put(pool, x, y, z, turn, sx, sy = sx, sz = sx, color = 0xffffff, axis = UP) {
+    if (pool.count >= pool.instanceMatrix.count) return;
+    pool.setMatrixAt(pool.count, M.compose(V.set(x, y, z), Q.setFromAxisAngle(axis, turn), S.set(sx, sy, sz)));
+    pool.setColorAt(pool.count++, C.set(color));
+  }
+
+  light(theme) {
+    const t = THEMES[theme];
+    this.scene.background = new THREE.Color(t.sky);
+    this.hemi.color.setHex(t.hemiSky);
+    this.hemi.groundColor.setHex(t.hemiGround);
+    this.hemi.intensity = t.hemiPower;
+    this.sun.color.setHex(t.sun);
+    this.sun.intensity = t.sunPower;
+  }
+
+  clear() {
+    if (this.map) { this.scene.remove(this.map.group); this.map.dispose(); this.map = null; }
+    for (const h of this.heroes) { this.scene.remove(h.group); h.dispose(); }
+    this.heroes = [];
+    this.fx.clear();
+    this.texts.length = 0;
+    this.mist.visible = false;
+    for (const d of this.domes) d.visible = false;
+    for (const p of [this.shots, this.acorns, this.golden, this.berries, this.flasks, this.rollers, this.mines]) p.count = 0;
+  }
+
+  begin(sim) {
+    this.clear();
+    this.sim = sim;
+    this.map = new ArenaMap(this.assets, sim.map);
+    this.scene.add(this.map.group);
+    this.light(sim.map.id.includes('snow') ? 'snow' : 'meadow');
+    for (let i = 0; i < sim.count; i++) {
+      const f = sim.fighter(i), h = new Hero(this.assets, sim.content.fighters[f.def].id);
+      h.yaw = heading(f.fx, f.fy);
+      h.shown = 1;
+      h.x = f.x;
+      h.y = f.y;
+      this.heroes.push(h);
+      this.scene.add(h.group);
+    }
+    const me = sim.fighter(0);
+    this.mist.scale.set(sim.map.width + 40, 1, sim.map.height + 40);
+    this.mist.position.set(sim.map.width / 2, 0.95, -sim.map.height / 2);
+    this.look(me.x, me.y, 0, true);
+    this.shake = 0;
+  }
+
+  resize(width, height) {
+    this.camera.aspect = width / height;
+    // Landscape: the game's 35 degrees. Portrait: wide enough to see about eleven cells across.
+    const across = (2 * Math.atan(Math.tan((15.2 * Math.PI) / 180) / this.camera.aspect) * 180) / Math.PI;
+    this.distance = this.camera.aspect > 1.15 ? 22 : 24;
+    this.camera.fov = this.camera.aspect > 1.15 ? 35 : clamp(across, 35, 52);
+    this.camera.updateProjectionMatrix();
+    this.width = width;
+    this.height = height;
+  }
+
+  // Follows the player, never shows more of the forest than needed.
+  look(x, y, dt, jump = false) {
+    const { width: w, height: h } = this.sim.map;
+    const halfH = Math.tan((this.camera.fov * Math.PI) / 360) * this.distance, halfW = halfH * this.camera.aspect;
+    const insetX = Math.min(w / 2, Math.max(halfW - 2.2, 0)), insetY = Math.min(h / 2, Math.max(halfH / Math.sin(PITCH) - 2.4, 0));
+    const tx = clamp(x, insetX, w - insetX), ty = clamp(y + 0.6, insetY, h - insetY + 0.5);
+    const k = jump ? 1 : 1 - Math.exp(-dt * 8);
+    this.focus.x += (tx - this.focus.x) * k;
+    this.focus.z += (-ty - this.focus.z) * k;
+    this.aimCamera(dt);
+  }
+
+  aimCamera(dt) {
+    this.shake = Math.max(0, this.shake - dt * 2.6);
+    const s = this.shake * this.shake * 0.5, t = shared.time.value * 38;
+    const c = this.camera;
+    c.position.set(this.focus.x + Math.sin(t) * s, Math.sin(PITCH) * this.distance, this.focus.z + Math.cos(PITCH) * this.distance + Math.cos(t * 1.3) * s);
+    c.lookAt(this.focus.x + Math.sin(t) * s, 0, this.focus.z + Math.cos(t * 1.3) * s);
+    this.sun.position.set(this.focus.x - 9, 17, this.focus.z + 5);
+    this.sun.target.position.copy(this.focus);
+    this.sun.target.updateMatrixWorld();
+    const half = Math.min(17, Math.tan((c.fov * Math.PI) / 360) * this.distance * Math.max(1.15, c.aspect) + 1.5), cam = this.sun.shadow.camera;
+    if (Math.abs(cam.right - half) > 0.01) {
+      cam.left = -half; cam.right = half; cam.top = 13; cam.bottom = -13; cam.near = 2; cam.far = 42;
+      cam.updateProjectionMatrix();
+    }
+  }
+
+  // World point -> CSS pixels.
+  project(x, h, y, out) {
+    V.set(x, h, -y).project(this.camera);
+    out.x = (V.x * 0.5 + 0.5) * this.width;
+    out.y = (0.5 - V.y * 0.5) * this.height;
+    return out;
+  }
+
+  // CSS pixels -> sim point on the ground.
+  ground(px, py, out) {
+    V.set((px / this.width) * 2 - 1, 1 - (py / this.height) * 2, 0.5).unproject(this.camera).sub(this.camera.position);
+    const k = -this.camera.position.y / V.y;
+    out.x = this.camera.position.x + V.x * k;
+    out.y = -(this.camera.position.z + V.z * k);
+    return out;
+  }
+
+  shotColor(ref) { return ref < 0 ? 0xffffff : HEROES[this.sim.content.fighters[Math.floor(ref / 3)].id].shot; }
+
+  // Called after every tick with its events.
+  react(events, sound) {
+    const { sim, fx } = this, me = sim.fighter(0);
+    for (const e of events) {
+      const hero = this.heroes[e.source], target = this.heroes[e.target];
+      const seen = (i) => i >= 0 && i < this.heroes.length && (i === 0 || sim.fighter(i).visible);
+      const far = Math.hypot(e.x - me.x, e.y - me.y), loud = clamp(1.15 - far / 15, 0, 1);
+      switch (e.type) {
+        case EVENT.fired: {
+          if (!seen(e.source)) break;
+          const slot = e.ability % 3, a = sim.ability(e.ability);
+          hero.attack();
+          sound?.hero(hero.id, slot === 0 ? 'attack' : slot === 1 ? 'ult' : 'vo_effort', loud * (e.source === 0 ? 1 : 0.7));
+          const f = sim.fighter(e.source), dx = e.dx || f.fx, dy = e.dy || f.fy, color = this.shotColor(e.ability);
+          if (a.delivery === DELIVERY.cone) this.swipe(f, dx, dy, a, color, hero.id);
+          else if (a.delivery === DELIVERY.projectile || a.delivery === DELIVERY.lob || a.delivery === DELIVERY.hook) {
+            hero.muzzleAt(W);
+            fx.emit({ x: W.x, y: W.y, z: W.z, size: 0.75, end: 0.15, life: 0.09, color, kind: STAR, add: 0.6 });
+            for (let i = 0; i < 3; i++) fx.emit({ x: W.x, y: W.y, z: W.z, vx: dx * 4 + (Math.random() - 0.5) * 3, vz: -dy * 4 + (Math.random() - 0.5) * 3, vy: Math.random() * 2, life: 0.22, size: 0.11, color, kind: BALL });
+          } else if (a.delivery === DELIVERY.self) {
+            const heal = a.effects.some((x) => x[0] === 2);
+            fx.emit({ x: f.x, y: 0.5, z: -f.y, size: 0.4, end: a.range * 1.1, life: 0.4, color: heal ? 0x8dff7a : color, kind: RING, add: 0.5 });
+            fx.burst(f.x, 0.5, -f.y, 16, 7, { color: heal ? [0x8dff7a, 0xffd86b] : [color, 0xffffff], kind: heal ? STAR : PUFF, size: 0.22, life: 0.5 });
+          } else if (a.delivery === DELIVERY.buff) {
+            fx.burst(f.x, 0.8, -f.y, 14, 4, { color: hero.id === 'vex' ? [0xd9d3e8, 0xb6a8d8, 0xff8fa8] : [color, 0xffffff], kind: hero.id === 'vex' ? PUFF : STAR, size: hero.id === 'vex' ? 0.5 : 0.24, life: 0.6 });
+          } else if (a.delivery === DELIVERY.dash) fx.burst(f.x, 0.15, -f.y, 10, 4, { color: 0xf0dcb4, kind: PUFF, size: 0.32, life: 0.4, up: 0.3 });
+          if (slot === 1 && e.source === 0) this.shake = Math.max(this.shake, 0.45);
+          break;
+        }
+        case EVENT.damaged: {
+          if (!seen(e.target)) break;
+          target.ouch();
+          const mine = e.source === 0, own = e.target === 0, color = this.shotColor(e.ability);
+          this.text(e.x, e.y, String(e.value), own ? '#ff6a5e' : mine ? '#ffffff' : '#ffd9a8', own || mine ? 1 : 0.72);
+          fx.burst(e.x, 0.9, -e.y, 5, 5, { color: [color, 0xffffff], kind: STAR, size: 0.2, life: 0.3 });
+          if (own) { this.shake = Math.max(this.shake, clamp(e.value / 1800, 0.25, 0.75)); sound?.hero(target.id, 'hurt', 0.8); sound?.buzz(18); }
+          else if (mine && hero) sound?.hero(hero.id, 'hit', 0.75);
+          if (own) this.hurtFlash = 1;
+          break;
+        }
+        case EVENT.healed:
+          if (!seen(e.target)) break;
+          if (e.value > 60) this.text(e.x, e.y, '+' + e.value, '#8dff7a', 0.8);
+          for (let i = 0; i < 4; i++) fx.emit({ x: e.x + (Math.random() - 0.5) * 0.7, y: 0.5, z: -e.y + (Math.random() - 0.5) * 0.4, vy: 1.8 + Math.random(), life: 0.6, size: 0.16, end: 0.05, color: 0x8dff7a, kind: STAR });
+          break;
+        case EVENT.defeated: {
+          if (!target) break;
+          target.die();
+          const f = sim.fighter(e.target);
+          if (seen(e.target) || far < 9) {
+            fx.burst(e.x, 0.8, -e.y, 22, 7.5, { color: [0xffffff, HEROES[target.id].color, 0xffe28a], kind: STAR, size: 0.3, life: 0.65, gravity: 4 });
+            fx.burst(e.x, 0.4, -e.y, 9, 3, { color: 0xf5ecdc, kind: PUFF, size: 0.6, life: 0.55 });
+            fx.emit({ x: e.x, y: 0.5, z: -e.y, size: 0.4, end: 2.4, life: 0.35, color: 0xffffff, kind: RING });
+          }
+          if (e.target === 0) { this.shake = 0.9; sound?.hero(target.id, 'vo_hurt', 1); sound?.buzz(90); }
+          if (e.source === 0 && e.target !== 0) { sound?.play('kill'); this.killed = { name: HEROES[target.id].name, at: shared.time.value }; }
+          this.feed?.(e.source, e.target, f);
+          break;
+        }
+        case EVENT.spawned:
+          if (!target && !this.heroes[e.source]) break;
+          { const i = target ? e.target : e.source, h = this.heroes[i]; h.reset(); h.yaw = heading(sim.fighter(i).fx, sim.fighter(i).fy); if (seen(i)) fx.emit({ x: e.x, y: 0.2, z: -e.y, size: 1.6, end: 0.4, life: 0.45, color: i === 0 ? TEAM.own : 0xffffff, kind: RING }); }
+          break;
+        case EVENT.projectileHit:
+        case EVENT.projectileEnded:
+          if (loud <= 0) break;
+          fx.burst(e.x, 0.65, -e.y, 6, 4.5, { color: [this.shotColor(e.ability), 0xffffff], kind: BALL, size: 0.13, life: 0.28 });
+          fx.emit({ x: e.x, y: 0.65, z: -e.y, size: 0.25, end: 0.65, life: 0.16, color: this.shotColor(e.ability), kind: RING, add: 0.4 });
+          break;
+        case EVENT.areaTriggered: {
+          const a = sim.ability(e.ability), r = a?.areaRadius || 1.2, color = this.shotColor(e.ability);
+          if (loud <= 0) break;
+          fx.emit({ x: e.x, y: 0.4, z: -e.y, size: r * 0.35, end: r * 1.15, life: 0.3, color, kind: RING, add: 0.3 });
+          fx.emit({ x: e.x, y: 0.5, z: -e.y, size: r * 0.9, end: r * 0.2, life: 0.16, color: 0xffffff, kind: DOT, add: 1 });
+          fx.burst(e.x, 0.4, -e.y, 20, 6.5, { color: [color, 0xffe06b, 0x7ae7ff, 0xffffff], kind: CHIP, size: 0.15, life: 0.7, gravity: 9, up: 1.4 });
+          fx.burst(e.x, 0.3, -e.y, 7, 3, { color: 0xffffff, kind: PUFF, size: 0.5, life: 0.4 });
+          sound?.play('boom', loud * 0.8);
+          if (far < 6) this.shake = Math.max(this.shake, 0.35);
+          break;
+        }
+        case EVENT.tileBroken: {
+          const cell = e.value, basket = this.map.tiles[cell] === 5, x = (cell % this.map.w) + 0.5, y = Math.floor(cell / this.map.w) + 0.5;
+          this.map.breakTile(cell);
+          fx.burst(x, 0.5, -y, 16, 5.5, { color: basket ? [0xe0a95a, 0xff4d8a, 0xb97b3b] : [0xe19a4c, 0xb87033, 0xf6c27c], kind: CHIP, size: 0.2, life: 0.75, gravity: 12, up: 1.6 });
+          fx.burst(x, 0.3, -y, 6, 2.6, { color: 0xf3e3c6, kind: PUFF, size: 0.5, life: 0.45 });
+          sound?.play('crack', loud);
+          break;
+        }
+        case EVENT.boxDamaged:
+          fx.burst(e.x, 0.6, -e.y, 5, 4, { color: [0xe0a95a, 0xff4d8a], kind: CHIP, size: 0.13, life: 0.45, gravity: 9 });
+          if (e.source === 0) this.text(e.x, e.y, String(e.value), '#ffffff', 0.75);
+          sound?.play('tap', loud * 0.6);
+          break;
+        case EVENT.pickupCollected:
+          if (!seen(e.source)) break;
+          fx.burst(e.x, 0.7, -e.y, 7, 3.4, { color: sim.mode === MODE.beast ? [0xff5c9d, 0xffffff] : [0xffd257, 0xffffff], kind: STAR, size: 0.2, life: 0.4 });
+          if (e.source === 0) sound?.play('pick');
+          break;
+        case EVENT.ultReady:
+          if (e.source !== 0) break;
+          fx.emit({ x: me.x, y: 0.6, z: -me.y, size: 0.4, end: 1.9, life: 0.5, color: 0xffd94a, kind: RING, add: 0.4 });
+          sound?.play('ready');
+          break;
+        case EVENT.countdown: sound?.play(e.value === me.team || e.target === me.team ? 'good' : 'alarm'); break;
+        case EVENT.fog: sound?.play('alarm', 0.6); break;
+        case EVENT.ended: {
+          const won = sim.mode === MODE.beast ? me.place === 1 : sim.winner === me.team;
+          this.heroes.forEach((h, i) => { const f = sim.fighter(i); if (f.alive && (sim.mode === MODE.beast || f.team === sim.winner)) h.cheer = 1; });
+          sound?.hero(this.heroes[0].id, won ? 'vo_win' : 'vo_lose', 1);
+          break;
+        }
+      }
+    }
+  }
+
+  swipe(f, dx, dy, a, color, id) {
+    const r = a.range, half = ((a.cone / 2) * Math.PI) / 180, base = Math.atan2(dx, dy), n = id === 'bruno' ? 16 : 7;
+    for (let i = 0; i < n; i++) {
+      const t = base + lerp(-half, half, (i + 0.5) / n), k = r * (0.7 + Math.random() * 0.25);
+      this.fx.emit({ x: f.x + Math.sin(t) * k, y: 0.4 + Math.random() * 0.4, z: -(f.y + Math.cos(t) * k), vx: Math.sin(t) * 3, vz: -Math.cos(t) * 3, vy: 1 + Math.random() * 2, gravity: 7, life: 0.35, size: id === 'bruno' ? 0.2 : 0.17, color: i % 3 ? color : 0xffffff, kind: id === 'bruno' ? CHIP : STAR, add: 0.3 });
+    }
+    this.swipes ??= [];
+    this.swipes.push({ x: f.x, y: f.y, turn: base, half, r, color, age: 0 });
+    if (id === 'bruno') this.fx.burst(f.x + dx * r * 0.6, 0.15, -(f.y + dy * r * 0.6), 6, 3, { color: 0xf0dcb4, kind: PUFF, size: 0.4, life: 0.4, up: 0.3 });
+  }
+
+  text(x, y, value, color, size) { this.texts.push({ x: x + (Math.random() - 0.5) * 0.5, y, value, color, size, age: 0 }); if (this.texts.length > 40) this.texts.shift(); }
+
+  // One frame. aim = {x, y, ult, length, auto} of the player's stick, or null.
+  render(dt, aim) {
+    shared.time.value += dt;
+    const { sim, fx } = this, tick = sim.tick + sim.alpha - 1;
+    fx.begin();
+    for (const p of [this.shots, this.acorns, this.golden, this.berries, this.flasks, this.rollers, this.mines]) p.count = 0;
+    const me = sim.fighter(0), at = {};
+    this.heroes.forEach((h, i) => {
+      const f = sim.fighter(i);
+      sim.at(i, at);
+      const speed = Math.hypot(f.x - sim.before[sim.layout.fighters + i * sim.layout.fighterStride + 3], f.y - sim.before[sim.layout.fighters + i * sim.layout.fighterStride + 4]) / TICK;
+      h.x = at.x;
+      h.y = at.y;
+      const seen = f.alive ? i === 0 || f.visible : h.dead && h.fall < 1;
+      h.shown = clamp(h.shown + (seen ? dt : -dt) * 9, 0, 1);
+      h.group.visible = seen && (h.shown > 0.02);
+      h.seen = f.alive && seen;
+      this.map.pushers.value[i].set(at.x, -at.y, h.seen ? 1 : 0);
+      if (!h.group.visible) return;
+      h.group.position.set(at.x, 0, -at.y);
+      h.update(dt, { speed: speed > 14 && !f.dashing ? 0 : speed, heading: f.alive ? heading(f.fx, f.fy) : null, dashing: f.dashing, stunned: f.stunned });
+      if (!f.alive) return;
+      h.setGhost((f.inBush || f.invisible) && f.team === me.team && !f.revealed);
+      const color = i === 0 ? TEAM.own : f.team === me.team ? TEAM.ally : TEAM.enemy;
+      fx.mark(SHADOW, at.x, at.y, 0.62 * h.info.size, 0x2a1b3a, 0.5);
+      fx.mark(RING_MARK, at.x, at.y, 0.6 * h.info.size, color, 0.95);
+      if (i === 0) { const d = Math.atan2(f.fx, f.fy); fx.mark(DISC, at.x + Math.sin(d) * 0.78, at.y + Math.cos(d) * 0.78, 0.09, 0xffffff, 0.9); }
+      if (f.taken < 0.99) fx.glow(at.x, 0.8, -at.y, 1.25, 0xffb347, 0.5 + Math.sin(tick * 0.5) * 0.12, RING, 0.6);
+      if (f.boosted > 0) fx.glow(at.x, 0.9, -at.y, 1.1, 0x5ef0e2, 0.35, DOT);
+      if (f.dashing && Math.random() < 0.8) fx.emit({ x: at.x, y: 0.4, z: -at.y, size: 0.5, end: 0.1, life: 0.3, color: h.info.shot, alpha: 0.7, kind: h.id === 'bruno' ? STAR : PUFF, add: h.id === 'bruno' ? 0.6 : 0 });
+      if (speed > 1.5 && Math.random() < dt * 7) fx.emit({ x: at.x, y: 0.08, z: -at.y + 0.1, vy: 0.5, size: 0.14, end: 0.34, life: 0.4, color: 0xf0dfbd, alpha: 0.55, kind: PUFF });
+      if (f.stunned) for (let k = 0; k < 3; k++) { const a = shared.time.value * 5 + k * 2.09; fx.glow(at.x + Math.cos(a) * 0.45, 1.95 * h.info.size, -at.y + Math.sin(a) * 0.3, 0.17, 0xffe25a, 1, STAR, 0); }
+      const ability = sim.content.fighters[f.def];
+      if (f.ult >= ability.ultCharge && i !== 0 && f.team !== me.team) fx.glow(at.x, 0.3, -at.y, 0.9, 0xffd94a, 0.3, DOT);
+    });
+    const mine = this.heroes[0];
+    this.map.see.value.set(mine.x, -mine.y, 2.4, lerp(this.map.see.value.w, me.alive && me.inBush ? 1 : 0, 1 - Math.exp(-dt * 10)));
+
+    if (this.swipes) {
+      for (const s of this.swipes) { s.age += dt; const k = clamp(1 - s.age / 0.22, 0, 1); fx.mark(CONE, s.x, s.y, s.r * (1.02 - k * 0.12), s.color, k * 0.9, s.turn, s.half); }
+      this.swipes = this.swipes.filter((s) => s.age < 0.22);
+    }
+    this.drawShots(sim, fx, tick);
+    this.drawAreas(sim, fx, tick, me);
+    this.drawPickups(sim, tick);
+    if (sim.mode === MODE.beast) {
+      const a = sim.now;
+      this.mist.visible = true;
+      this.mist.material.uniforms.uSafe.value.set(a[9], -a[12], a[11], -a[10]);
+    }
+    if (aim && me.alive) this.drawAim(sim, fx, me, aim, mine);
+    fx.end(dt);
+    for (const p of [this.shots, this.acorns, this.golden, this.berries, this.flasks, this.rollers, this.mines]) {
+      p.instanceMatrix.needsUpdate = true;
+      if (p.instanceColor) p.instanceColor.needsUpdate = true;
+    }
+    this.hurtFlash = Math.max(0, (this.hurtFlash || 0) - dt * 3);
+    this.look(mine.x, mine.y, dt);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  drawAim(sim, fx, me, aim, mine) {
+    const def = sim.content.fighters[me.def], a = aim.ult && def.ult ? def.ult : def.attack, range = a.range || a.dash || def.attack.range;
+    const color = aim.ult ? 0xffd94a : 0xffffff;
+    if (aim.auto) {
+      const o = aim.ult ? 21 : 18;
+      if (sim.now[o]) fx.mark(MARK, sim.now[o + 1], sim.now[o + 2], 0.85, aim.ult ? 0xffd94a : 0xff6b5e, 1, 0, shared.time.value * 2);
+      else fx.mark(DISC, mine.x, mine.y, range, color, 0.16);
+      return;
+    }
+    const turn = Math.atan2(aim.x, aim.y);
+    if (a.delivery === DELIVERY.cone) fx.mark(CONE, mine.x, mine.y, range, color, 0.75, turn, ((a.cone / 2) * Math.PI) / 180);
+    else if (a.delivery === DELIVERY.lob) {
+      const d = Math.min(1, aim.length) * range;
+      fx.mark(DISC, mine.x, mine.y, range, color, 0.13);
+      fx.mark(TELEGRAPH, mine.x + aim.x * d, mine.y + aim.y * d, a.areaRadius, color, 0.9, 0, 0.0);
+    } else if (a.delivery === DELIVERY.place || a.delivery === DELIVERY.self) fx.mark(DISC, mine.x, mine.y, a.areaRadius || range, color, 0.6);
+    else if (a.spread > 5) fx.mark(CONE, mine.x, mine.y, range, color, 0.7, turn, ((a.spread / 2) * Math.PI) / 180);
+    else {
+      const half = Math.max(0.28, a.projectileRadius || 0.4);
+      fx.mark(LANE, mine.x + aim.x * range * 0.5, mine.y + aim.y * range * 0.5, half, color, 0.8, turn, 0, range / 2);
+    }
+  }
+
+  drawShots(sim, fx, tick) {
+    for (const p of sim.projectiles()) {
+      const a = sim.ability(p.ability), slot = p.ability % 3, id = sim.content.fighters[Math.floor(p.ability / 3)].id, color = HEROES[id].shot, side = p.ally ? 0x59b8ff : 0xff5148;
+      const turn = heading(p.dx, p.dy), r = Math.max(0.14, p.radius), x = p.x, z = -p.y, h = 0.75;
+      fx.mark(SHADOW, x, p.y, r * 1.6, 0x241630, 0.45);
+      fx.mark(DISC, x, p.y, r * 1.5, side, 0.5);
+      if (a.delivery === DELIVERY.hook) {
+        const from = this.heroes[p.owner];
+        for (let k = 0, n = 9; k < n; k++) this.put(this.shots, lerp(from.x, x, k / n), lerp(0.9, h, k / n), lerp(-from.y, z, k / n), turn, 0.055, 0.055, 0.2, 0xffd23f);
+        this.put(this.shots, x, h, z, turn, r * 0.9, r * 0.9, r * 1.3, 0xd8dde6);
+        fx.glow(x, h, z, r * 3, side, 0.5);
+      } else if (id === 'chomp' && slot === 1) {
+        this.put(this.rollers, x, 0.72, z, tick * 0.35, 1.05, 1.05, 1.05, 0xffffff, W.set(-p.dy, 0, -p.dx).normalize());
+        if (Math.random() < 0.7) fx.emit({ x, y: 0.4, z, vy: 1.5, vx: (Math.random() - 0.5) * 3, vz: (Math.random() - 0.5) * 3, size: 0.2, life: 0.4, color: Math.random() < 0.5 ? 0xffe06b : 0xff7ac0, kind: STAR });
+      } else if (id === 'kora') {
+        this.put(this.flasks, x, h, z, tick * 0.5, 3.1);
+        fx.glow(x, h, z, 0.75, p.ally ? 0xffc65a : 0xff7a4a, 0.75);
+        if (Math.random() < 0.5) fx.emit({ x, y: h, z, vy: 0.7, size: 0.12, life: 0.35, color: 0xffc65a, kind: BALL });
+      } else if (id === 'nova') {
+        this.put(this.shots, x, h, z, turn, 0.09, 0.09, 0.62, 0xffffff);
+        this.put(this.shots, x + p.dx * 0.5, h, z - p.dy * 0.5, turn, 0.15, 0.15, 0.13, 0xff6b4a);
+        fx.glow(x, h, z, 0.6, p.boost > 100 ? 0xffe06b : color, 0.8);
+        fx.emit({ x: x - p.dx * 0.4, y: h, z: z + p.dy * 0.4, size: 0.2, end: 0.02, life: 0.22, color, alpha: 0.7, kind: DOT, add: 0.8 });
+      } else {
+        const big = slot === 1 ? 1.35 : 1;
+        this.put(this.shots, x, h, z, turn, r * 0.8 * big, r * 0.8 * big, r * 1.7 * big, C.set(color).lerp(W2.setHex(0xffffff), 0.45).getHex());
+        fx.glow(x, h, z, r * 3.6 * big, color, 0.85);
+        fx.emit({ x: x - p.dx * 0.2, y: h, z: z + p.dy * 0.2, size: 0.13 * big, end: 0.02, life: 0.2, color, alpha: 0.8, kind: BALL });
+      }
+    }
+  }
+
+  drawAreas(sim, fx, tick, me) {
+    let domes = 0;
+    for (const a of sim.areas()) {
+      const id = sim.content.fighters[Math.floor(a.ability / 3)].id, color = a.ally ? 0x4db4ff : 0xff4b42;
+      if (a.kind === 0) {
+        const k = clamp((tick - a.spawn) / Math.max(1, a.activate - a.spawn), 0, 1);
+        fx.mark(TELEGRAPH, a.x, a.y, a.radius, color, 0.85, 0, k);
+        const x = lerp(a.ox, a.x, k), y = lerp(a.oy, a.y, k), h = 0.8 * (1 - k) + Math.sin(k * Math.PI) * 3;
+        if (Math.hypot(a.ox - a.x, a.oy - a.y) > 0.2) {
+          this.put(this.shots, x, h, -y, 0, 0.24, 0.24, 0.24, HEROES[id].shot);
+          this.put(this.shots, x, h + 0.2, -y, 0, 0.1, 0.12, 0.1, 0xffe06b);
+          fx.glow(x, h, -y, 0.7, HEROES[id].shot, 0.6);
+          fx.emit({ x, y: h, z: -y, size: 0.16, end: 0.02, life: 0.3, color: Math.random() < 0.5 ? 0xffe06b : 0x7ae7ff, kind: CHIP });
+        }
+      } else if (a.kind === 1) {
+        this.put(this.mines, a.x, 0, -a.y, tick * 0.02, 1);
+        fx.mark(DISC, a.x, a.y, 0.55, color, 0.6);
+        fx.glow(a.x, 0.45, -a.y, 0.4 + Math.sin(tick * 0.25) * 0.1, a.ally ? 0x8fd2ff : 0xff6b5e, 0.8);
+      } else if (domes < this.domes.length) {
+        const d = this.domes[domes++], grow = clamp((tick - a.spawn) / 7, 0, 1), shrink = clamp((a.expire - tick) / 6, 0, 1), k = Math.sin((grow * Math.PI) / 2) * shrink;
+        d.visible = true;
+        d.position.set(a.x, 0.02, -a.y);
+        d.scale.set(a.radius * k, a.radius * 0.72 * k, a.radius * k);
+        fx.mark(DISC, a.x, a.y, a.radius * k, a.ally ? 0xffd06a : 0xff7a5a, 0.5);
+      }
+    }
+    for (; domes < this.domes.length; domes++) this.domes[domes].visible = false;
+  }
+
+  drawPickups(sim, tick) {
+    for (const p of sim.pickups()) {
+      const t = shared.time.value * 2.2 + p.key, drop = clamp((tick - p.spawn) / 9, 0, 1), y = 0.2 + Math.abs(Math.sin(t)) * 0.12 + Math.sin(drop * Math.PI) * 0.9;
+      this.fx.mark(SHADOW, p.x, p.y, 0.34, 0x2a1b3a, 0.45);
+      if (p.kind === 1) { this.put(this.berries, p.x, y + 0.15, -p.y, t, 1); this.fx.glow(p.x, y + 0.15, -p.y, 0.55, 0xff6aa8, 0.4); }
+      else if (p.value > 1) { this.put(this.golden, p.x, y, -p.y, t * 0.6, this.unit('env.acorn_gold', 0.8)); this.fx.glow(p.x, y + 0.35, -p.y, 0.95, 0xffd34d, 0.55); }
+      else { this.put(this.acorns, p.x, y, -p.y, t * 0.6, this.unit('env.acorn', 0.56)); this.fx.glow(p.x, y + 0.25, -p.y, 0.55, 0xffd98a, 0.3); }
+    }
+  }
+
+  // Scale that makes a model `size` high.
+  unit(name, size) {
+    const g = this.assets.mesh(name).geometry;
+    if (!g.boundingBox) g.computeBoundingBox();
+    return size / (g.boundingBox.max.y - g.boundingBox.min.y);
+  }
+
+  // Menu: one fighter on a small clearing.
+  showcase(id) {
+    this.clear();
+    this.sim = null;
+    this.light('meadow');
+    this.stage ??= this.makeStage();
+    this.scene.add(this.stage);
+    const h = new Hero(this.assets, id);
+    this.heroes = [h];
+    h.group.position.set(0, 0.24, 0);
+    this.scene.add(h.group);
+    this.pick = 1;
+  }
+
+  makeStage() {
+    const g = new THREE.Group(), a = this.assets;
+    const add = (name, x, z, size, turn = 0) => {
+      const geometry = a.mesh(name).geometry, m = new THREE.Mesh(geometry, toy({ rim: 0.3 })), k = this.unit(name, size);
+      m.scale.setScalar(k);
+      m.position.set(x, -geometry.boundingBox.min.y * k - 0.02, z);
+      m.rotation.y = turn;
+      m.castShadow = m.receiveShadow = true;
+      g.add(m);
+    };
+    const ground = new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), uv = ground.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 11, uv.getY(i) * 11);
+    const m = new THREE.Mesh(ground, new THREE.MeshLambertMaterial({ map: a.texture('tex.grass', true), color: 0xcdf0a6 }));
+    m.receiveShadow = true;
+    g.add(m);
+    const disc = new THREE.Mesh(paint(new THREE.CylinderGeometry(1.35, 1.5, 0.24, 40).translate(0, 0.12, 0), (v) => (v.y > 0.2 ? 0xf6dfb0 : 0xc98f52)), toy({ rim: 0.3 }));
+    disc.receiveShadow = true;
+    g.add(disc);
+    const trees = ['env.tree_round', 'env.tree_wide', 'env.tree_tall'];
+    for (let i = 0; i < 26; i++) { const t = (i / 25 - 0.5) * 2.7, r = 9.5 + ((i * 7) % 5); add(trees[i % 3], Math.sin(t) * r, -Math.cos(t) * r + 2.5, 4 + ((i * 13) % 7) * 0.3, i); }
+    add('env.house_red', -4.6, -4.6, 3.4, 0.6);
+    add('env.house_blue', 4.9, -5.2, 3.3, -0.6);
+    add('env.stump_hollow', -2.9, -1.6, 1.3, 0.4);
+    add('env.lantern', 2.55, -1.5, 1.9, -0.3);
+    add('env.lantern', -5.6, -0.8, 1.9, 0.3);
+    for (const [n, x, z, s] of [['env.mushroom_red', 2.1, 0.5, 0.6], ['env.mushroom_purple', 2.55, 0.1, 0.45], ['env.flower_pink', -1.9, 0.7, 0.6], ['env.flower_yellow', -2.35, 0.25, 0.7], ['env.flower_blue', 3.3, 0.4, 0.65], ['env.rocks_moss', 3.9, -1.6, 0.9], ['env.rock_a', -3.7, 0.2, 0.5], ['env.tuft_a', 1.4, 1.35, 0.4], ['env.tuft_b', -1.3, 1.5, 0.36], ['env.tuft_a', -3, 1.2, 0.4], ['env.flower_pink', 4.4, 0.6, 0.6], ['env.tuft_b', 2.9, 1.2, 0.4]]) add(n, x, z, s, x * 3);
+    return g;
+  }
+
+  renderShowcase(dt, view) {
+    shared.time.value += dt;
+    const h = this.heroes[0], c = this.camera, { fx } = this;
+    fx.begin();
+    if (h) {
+      h.update(dt, { heading: 0.32 + Math.sin(shared.time.value * 0.5) * 0.28 + (view.turn || 0) });
+      this.pick = Math.max(0, this.pick - dt * 2.6);
+      h.group.scale.setScalar(1 + Math.sin(this.pick * Math.PI) * 0.1);
+    }
+    for (let i = 0; i < 9; i++) { const t = shared.time.value * 0.35 + i * 1.7; fx.glow(Math.sin(t * 1.1 + i) * 3.4, 0.9 + ((i * 0.37 + t * 0.4) % 1) * 2.4, -1.5 + Math.cos(t * 0.8 + i * 2) * 2, 0.07 + (i % 3) * 0.025, 0xfff3a8, 0.75); }
+    fx.end(dt);
+    const wide = c.aspect > 1.15;
+    c.fov = wide ? 30 : 38;
+    c.position.set(0, 1.75, wide ? 6.4 : 8.2);
+    c.lookAt(0, wide ? 1.02 : 0.62, 0);
+    if (view.shiftX || view.shiftY) c.setViewOffset(this.width, this.height, view.shiftX * this.width, view.shiftY * this.height, this.width, this.height); else c.clearViewOffset();
+    c.updateProjectionMatrix();
+    this.sun.position.set(-4.5, 8, 6.5);
+    this.sun.target.position.set(0, 0, -1);
+    this.sun.target.updateMatrixWorld();
+    const cam = this.sun.shadow.camera;
+    if (cam.right !== 7) { cam.left = -7; cam.right = 7; cam.top = 7; cam.bottom = -7; cam.near = 1; cam.far = 30; cam.updateProjectionMatrix(); }
+    this.renderer.render(this.scene, c);
+  }
+
+  leaveShowcase() {
+    if (this.stage) this.scene.remove(this.stage);
+    this.camera.clearViewOffset();
+    this.resize(this.width, this.height);
+  }
+}
+const W2 = new THREE.Color();
