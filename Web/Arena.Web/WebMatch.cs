@@ -1,5 +1,6 @@
 using System;
 using Arena.Bots;
+using Arena.Bots.Defs;
 using Arena.Core.Defs;
 using Arena.Core.Input;
 using Arena.Core.Math;
