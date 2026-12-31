@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { ArenaMap } from './map.js';
 import { Hero, HEROES } from './heroes.js';
 import { Effects, DOT, BALL, STAR, RING, PUFF, CHIP, CROSS, DISC, TELEGRAPH, CONE, LANE, SHADOW, TEAM as RING_MARK, MARK } from './fx.js';
-import { TEAM, THEMES, shared, toy, dress, roundedBox, merge, paint, clamp, lerp } from './look.js';
+import { TEAM, THEMES, themeOf, shared, toy, dress, roundedBox, merge, paint, clamp, lerp, random } from './look.js';
 import { EVENT, MODE, TICK } from './sim.js';
 
 const V = new THREE.Vector3(), W = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), C = new THREE.Color();
@@ -34,7 +34,9 @@ export class World {
     this.acorns = this.pool(assets.mesh('env.acorn').geometry, toy({ rim: 0.5, shine: 0.3 }), 40);
     this.golden = this.pool(assets.mesh('env.acorn_gold').geometry, toy({ rim: 0.7, shine: 0.6 }), 12);
     this.berries = this.pool(paint(new THREE.IcosahedronGeometry(0.2, 2), 0xff3f86), toy({ rim: 0.6, shine: 0.5 }), 64);
-    this.flasks = this.pool(assets.mesh('weapon.kora').geometry, toy({ rim: 0.6, shine: 0.6 }), 24);
+    this.flasks = this.pool(assets.mesh('kit.flask').geometry, toy({ rim: 0.6, lift: 0.35 }), 24);
+    const bang = merge([paint(new THREE.IcosahedronGeometry(0.24, 2), (v) => (Math.abs(v.y) < 0.07 ? 0xffe06b : 0xff5fae)), paint(new THREE.CylinderGeometry(0.03, 0.03, 0.16, 5).translate(0, 0.3, 0), 0x5a3a2a), paint(new THREE.IcosahedronGeometry(0.06, 0).translate(0, 0.4, 0), 0xfff3a8)]);
+    this.bangs = this.pool(bang, toy({ rim: 0.6, lift: 0.3 }), 24);
     const roller = merge([paint(new THREE.IcosahedronGeometry(0.62, 1), (v) => (Math.sin(v.x * 9) + Math.sin(v.y * 9) > 0 ? 0xff7ac0 : 0xffe06b)), paint(new THREE.TorusGeometry(0.66, 0.08, 6, 20), 0xffffff)]);
     this.rollers = this.pool(roller, toy({ rim: 0.7, shine: 0.9 }), 6);
     const mine = merge([paint(new THREE.CylinderGeometry(0.3, 0.36, 0.2, 12).translate(0, 0.1, 0), 0xff5fae), paint(new THREE.SphereGeometry(0.2, 12, 8).translate(0, 0.24, 0), 0xffe06b)]);
@@ -55,9 +57,10 @@ export class World {
       this.scene.add(m);
       return m;
     });
-    this.mist = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { uTime: shared.time, uSafe: { value: new THREE.Vector4() } },
-      vertexShader: 'varying vec2 vAt; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vAt = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    this.mist = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 48, 48).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { uTime: shared.time, uSafe: { value: new THREE.Vector4() }, uSize: { value: new THREE.Vector2(1, 1) } },
+      // Knee-high inside, over the tree tops outside the fence.
+      vertexShader: 'uniform vec2 uSize; varying vec2 vAt; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vAt = w.xz; vec2 o = max(-w.xz * vec2(1.0, -1.0), (w.xz - vec2(uSize.x, 0.0)) * vec2(1.0, -1.0) - vec2(0.0, uSize.y)); w.y += 5.5 * smoothstep(0.6, 2.2, max(o.x, o.y)); gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: `uniform float uTime; uniform vec4 uSafe; varying vec2 vAt;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
         float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -110,7 +113,7 @@ export class World {
     this.texts.length = 0;
     this.mist.visible = false;
     for (const d of this.domes) d.visible = false;
-    for (const p of [this.shots, this.acorns, this.golden, this.berries, this.flasks, this.rollers, this.mines]) p.count = 0;
+    for (const p of [this.shots, this.acorns, this.golden, this.berries, this.flasks, this.bangs, this.rollers, this.mines]) p.count = 0;
   }
 
   begin(sim) {
@@ -118,7 +121,7 @@ export class World {
     this.sim = sim;
     this.map = new ArenaMap(this.assets, sim.map);
     this.scene.add(this.map.group);
-    this.light(sim.map.id.includes('snow') ? 'snow' : 'meadow');
+    this.light(themeOf(sim.map.id));
     for (let i = 0; i < sim.count; i++) {
       const f = sim.fighter(i), h = new Hero(this.assets, sim.content.fighters[f.def].id);
       h.yaw = heading(f.fx, f.fy);
@@ -129,6 +132,7 @@ export class World {
       this.scene.add(h.group);
     }
     const me = sim.fighter(0);
+    this.mist.material.uniforms.uSize.value.set(sim.map.width, sim.map.height);
     this.mist.scale.set(sim.map.width + 40, 1, sim.map.height + 40);
     this.mist.position.set(sim.map.width / 2, 0.95, -sim.map.height / 2);
     this.look(me.x, me.y, 0, true);
@@ -138,7 +142,7 @@ export class World {
   resize(width, height) {
     this.camera.aspect = width / height;
     // Landscape: the game's 35 degrees. Portrait: wide enough to see about eleven cells across.
-    const across = (2 * Math.atan(Math.tan((15.2 * Math.PI) / 180) / this.camera.aspect) * 180) / Math.PI;
+    const across = (2 * Math.atan(Math.tan((14 * Math.PI) / 180) / this.camera.aspect) * 180) / Math.PI;
     this.distance = this.camera.aspect > 1.15 ? 20 : 23;
     this.camera.fov = this.camera.aspect > 1.15 ? 35 : clamp(across, 35, 52);
     this.camera.updateProjectionMatrix();
@@ -204,7 +208,7 @@ export class World {
         case EVENT.fired: {
           if (!seen(e.source)) break;
           const slot = e.ability % 3, a = sim.ability(e.ability);
-          hero.attack();
+          hero.attack(slot);
           sound?.hero(hero.id, slot === 0 ? 'attack' : slot === 1 ? 'ult' : 'vo_effort', loud * (e.source === 0 ? 1 : 0.7));
           const f = sim.fighter(e.source), dx = e.dx || f.fx, dy = e.dy || f.fy, color = this.shotColor(e.ability);
           if (a.delivery === DELIVERY.cone) this.swipe(f, dx, dy, a, color, hero.id);
@@ -319,19 +323,25 @@ export class World {
     if (id === 'bruno') this.fx.burst(f.x + dx * r * 0.6, 0.15, -(f.y + dy * r * 0.6), 6, 3, { color: 0xf0dcb4, kind: PUFF, size: 0.4, life: 0.4, up: 0.3 });
   }
 
-  text(x, y, value, color, size) { this.texts.push({ x: x + (Math.random() - 0.5) * 0.5, y, value, color, size, age: 0 }); if (this.texts.length > 40) this.texts.shift(); }
+  text(x, y, value, color, size) {
+    // Hits that land together become one bigger number.
+    const last = this.texts.find((t) => t.color === color && t.age < 0.22 && Math.hypot(t.px - x, t.y - y) < 0.7);
+    if (last && value[0] !== '+') { last.value = String(+last.value + +value); last.age = 0.03; last.size = Math.min(last.size * 1.06, 1.3); return; }
+    this.texts.push({ px: x, x: x + (Math.random() - 0.5) * 0.5, y, value, color, size, age: 0 });
+    if (this.texts.length > 40) this.texts.shift();
+  }
 
   // One frame. aim = {x, y, ult, length, auto} of the player's stick, or null.
   render(dt, aim) {
     shared.time.value += dt;
     const { sim, fx } = this, tick = sim.tick + sim.alpha - 1;
     fx.begin();
-    for (const p of [this.shots, this.acorns, this.golden, this.berries, this.flasks, this.rollers, this.mines]) p.count = 0;
+    for (const p of [this.shots, this.acorns, this.golden, this.berries, this.flasks, this.bangs, this.rollers, this.mines]) p.count = 0;
     const me = sim.fighter(0), at = {};
     this.heroes.forEach((h, i) => {
       const f = sim.fighter(i);
       sim.at(i, at);
-      const speed = Math.hypot(f.x - sim.before[sim.layout.fighters + i * sim.layout.fighterStride + 3], f.y - sim.before[sim.layout.fighters + i * sim.layout.fighterStride + 4]) / TICK;
+      const o = sim.layout.fighters + i * sim.layout.fighterStride, mx = f.x - sim.before[o + 3], my = f.y - sim.before[o + 4], speed = Math.hypot(mx, my) / TICK;
       h.x = at.x;
       h.y = at.y;
       const seen = f.alive ? i === 0 || f.visible : h.dead && h.fall < 1;
@@ -341,7 +351,7 @@ export class World {
       this.map.pushers.value[i].set(at.x, -at.y, h.seen ? 1 : 0);
       if (!h.group.visible) return;
       h.group.position.set(at.x, 0, -at.y);
-      h.update(dt, { speed: speed > 14 && !f.dashing ? 0 : speed, heading: f.alive ? heading(f.fx, f.fy) : null, dashing: f.dashing, stunned: f.stunned });
+      h.update(dt, { speed: speed > 14 && !f.dashing ? 0 : speed, heading: f.alive ? heading(f.fx, f.fy) : null, moving: speed > 0.2 ? heading(mx, my) : null, dashing: f.dashing, stunned: f.stunned });
       if (!f.alive) return;
       h.setGhost((f.inBush || f.invisible) && f.team === me.team && !f.revealed);
       const color = i === 0 ? TEAM.own : f.team === me.team ? TEAM.ally : TEAM.enemy;
@@ -352,10 +362,11 @@ export class World {
       if (f.boosted > 0) fx.glow(at.x, 0.9, -at.y, 1.1, 0x5ef0e2, 0.35, DOT);
       if (f.dashing && Math.random() < 0.8) fx.emit({ x: at.x, y: 0.4, z: -at.y, size: 0.5, end: 0.1, life: 0.3, color: h.info.shot, alpha: 0.7, kind: h.id === 'bruno' ? STAR : PUFF, add: h.id === 'bruno' ? 0.6 : 0 });
       if (speed > 1.5 && Math.random() < dt * 7) fx.emit({ x: at.x, y: 0.08, z: -at.y + 0.1, vy: 0.5, size: 0.14, end: 0.34, life: 0.4, color: 0xf0dfbd, alpha: 0.55, kind: PUFF });
-      if (f.stunned) for (let k = 0; k < 3; k++) { const a = shared.time.value * 5 + k * 2.09; fx.glow(at.x + Math.cos(a) * 0.45, 1.95 * h.info.size, -at.y + Math.sin(a) * 0.3, 0.17, 0xffe25a, 1, STAR, 0); }
+      if (f.stunned) for (let k = 0; k < 3; k++) { const a = shared.time.value * 5 + k * 2.09; fx.glow(at.x + Math.cos(a) * 0.45, h.height + 0.1, -at.y + Math.sin(a) * 0.3, 0.17, 0xffe25a, 1, STAR, 0); }
       const ability = sim.content.fighters[f.def];
       if (f.ult >= ability.ultCharge && i !== 0 && f.team !== me.team) fx.glow(at.x, 0.3, -at.y, 0.9, 0xffd94a, 0.3, DOT);
     });
+    for (const [x, h, y, size, color] of this.map.glows) if (Math.abs(x - this.focus.x) < 14 && Math.abs(y + this.focus.z) < 18) fx.glow(x, h, -y, size * (1 + Math.sin(shared.time.value * 7 + x + y) * 0.04), color, 0.42, DOT);
     const mine = this.heroes[0];
     this.map.see.value.set(mine.x, -mine.y, 2.4, lerp(this.map.see.value.w, me.alive && me.inBush ? 1 : 0, 1 - Math.exp(-dt * 10)));
 
@@ -373,7 +384,7 @@ export class World {
     }
     if (aim && me.alive) this.drawAim(sim, fx, me, aim, mine);
     fx.end(dt);
-    for (const p of [this.shots, this.acorns, this.golden, this.berries, this.flasks, this.rollers, this.mines]) {
+    for (const p of [this.shots, this.acorns, this.golden, this.berries, this.flasks, this.bangs, this.rollers, this.mines]) {
       p.instanceMatrix.needsUpdate = true;
       if (p.instanceColor) p.instanceColor.needsUpdate = true;
     }
@@ -420,7 +431,7 @@ export class World {
         this.put(this.rollers, x, 0.72, z, tick * 0.35, 1.05, 1.05, 1.05, 0xffffff, W.set(-p.dy, 0, -p.dx).normalize());
         if (Math.random() < 0.7) fx.emit({ x, y: 0.4, z, vy: 1.5, vx: (Math.random() - 0.5) * 3, vz: (Math.random() - 0.5) * 3, size: 0.2, life: 0.4, color: Math.random() < 0.5 ? 0xffe06b : 0xff7ac0, kind: STAR });
       } else if (id === 'kora') {
-        this.put(this.flasks, x, h, z, tick * 0.5, 3.1);
+        this.put(this.flasks, x, h, z, tick * 0.5, 1.5, 1.5, 1.5, 0xffffff, W.set(0.6, 0.1, 0.79));
         fx.glow(x, h, z, 0.75, p.ally ? 0xffc65a : 0xff7a4a, 0.75);
         if (Math.random() < 0.5) fx.emit({ x, y: h, z, vy: 0.7, size: 0.12, life: 0.35, color: 0xffc65a, kind: BALL });
       } else if (id === 'nova') {
@@ -446,8 +457,7 @@ export class World {
         fx.mark(TELEGRAPH, a.x, a.y, a.radius, color, 0.85, 0, k);
         const x = lerp(a.ox, a.x, k), y = lerp(a.oy, a.y, k), h = 0.8 * (1 - k) + Math.sin(k * Math.PI) * 3;
         if (Math.hypot(a.ox - a.x, a.oy - a.y) > 0.2) {
-          this.put(this.shots, x, h, -y, 0, 0.24, 0.24, 0.24, HEROES[id].shot);
-          this.put(this.shots, x, h + 0.2, -y, 0, 0.1, 0.12, 0.1, 0xffe06b);
+          this.put(this.bangs, x, h, -y, tick * 0.45, 1.15, 1.15, 1.15, 0xffffff, W.set(0.5, 0.2, 0.84));
           fx.glow(x, h, -y, 0.7, HEROES[id].shot, 0.6);
           fx.emit({ x, y: h, z: -y, size: 0.16, end: 0.02, life: 0.3, color: Math.random() < 0.5 ? 0xffe06b : 0x7ae7ff, kind: CHIP });
         }
@@ -487,12 +497,12 @@ export class World {
   showcase(id) {
     this.clear();
     this.sim = null;
-    this.light('meadow');
+    this.light('glade');
     this.stage ??= this.makeStage();
     this.scene.add(this.stage);
     const h = new Hero(this.assets, id);
     this.heroes = [h];
-    h.group.position.set(0, 0.24, 0);
+    h.group.position.set(0, 0.2, 0);
     this.hemi.intensity = 2.3;
     this.sun.intensity = 2.9;
     this.scene.add(h.group);
@@ -500,31 +510,38 @@ export class World {
   }
 
   makeStage() {
-    const g = new THREE.Group(), a = this.assets;
-    const add = (name, x, z, size, turn = 0) => {
-      const geometry = a.mesh(name).geometry, m = new THREE.Mesh(geometry, toy({ rim: 0.3 })), k = this.unit(name, size);
-      m.scale.setScalar(k);
-      m.position.set(x, -geometry.boundingBox.min.y * k - 0.02, z);
+    // A corner of the glade: the map builder makes the land, the stage stands at the end of the path.
+    const g = new THREE.Group(), a = this.assets, t = THEMES.glade;
+    const add = (name, x, z, size, turn = 0, up = 0, tone = 1.15) => {
+      const m = new THREE.Mesh(a.mesh('kit.' + name).geometry, toy({ rim: 0.3, color: new THREE.Color(tone, tone, tone) }));
+      m.scale.setScalar(size);
+      m.position.set(x, up, z);
       m.rotation.y = turn;
       m.castShadow = m.receiveShadow = true;
       g.add(m);
+      return m;
     };
-    const ground = new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), uv = ground.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 11, uv.getY(i) * 11);
-    const m = new THREE.Mesh(ground, new THREE.MeshLambertMaterial({ map: a.texture('tex.grass', true), color: 0xcdf0a6 }));
+    const ground = new THREE.CircleGeometry(40, 48).rotateX(-Math.PI / 2), c = [];
+    const p = ground.attributes.position;
+    for (let i = 0; i < p.count; i++) c.push(...new THREE.Color(t.grass).toArray());
+    ground.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+    const m = new THREE.Mesh(ground, new THREE.MeshLambertMaterial({ vertexColors: true }));
     m.receiveShadow = true;
     g.add(m);
-    const disc = new THREE.Mesh(paint(new THREE.CylinderGeometry(1.35, 1.5, 0.24, 40).translate(0, 0.12, 0), (v) => (v.y > 0.2 ? 0xf6dfb0 : 0xc98f52)), toy({ rim: 0.3 }));
-    disc.receiveShadow = true;
+    const path = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 40).rotateX(-Math.PI / 2).translate(0, 0.01, -14), new THREE.MeshLambertMaterial({ color: t.dirt }));
+    path.receiveShadow = true;
+    g.add(path);
+    const stone = paint(new THREE.CylinderGeometry(1.32, 1.46, 0.2, 24).translate(0, 0.1, 0), (v) => (v.y > 0.15 ? 0xd9cdb8 : 0xa2937f)), ring = paint(new THREE.CylinderGeometry(1.66, 1.8, 0.12, 24).translate(0, 0.06, 0), 0xb7a992);
+    const disc = new THREE.Mesh(merge([stone, ring]), toy({ rim: 0.2, flatShading: false }));
+    disc.receiveShadow = disc.castShadow = true;
     g.add(disc);
-    const trees = ['env.tree_round', 'env.tree_wide', 'env.tree_tall'];
-    for (let i = 0; i < 26; i++) { const t = (i / 25 - 0.5) * 2.7, r = 9.5 + ((i * 7) % 5); add(trees[i % 3], Math.sin(t) * r, -Math.cos(t) * r + 2.5, 4 + ((i * 13) % 7) * 0.3, i); }
-    add('env.house_red', -4.6, -4.6, 3.4, 0.6);
-    add('env.house_blue', 4.9, -5.2, 3.3, -0.6);
-    add('env.stump_hollow', -2.9, -1.6, 1.3, 0.4);
-    add('env.lantern', 2.55, -1.5, 1.9, -0.3);
-    add('env.lantern', -5.6, -0.8, 1.9, 0.3);
-    for (const [n, x, z, s] of [['env.mushroom_red', 2.1, 0.5, 0.6], ['env.mushroom_purple', 2.55, 0.1, 0.45], ['env.flower_pink', -1.9, 0.7, 0.6], ['env.flower_yellow', -2.35, 0.25, 0.7], ['env.flower_blue', 3.3, 0.4, 0.65], ['env.rocks_moss', 3.9, -1.6, 0.9], ['env.rock_a', -3.7, 0.2, 0.5], ['env.tuft_a', 1.4, 1.35, 0.4], ['env.tuft_b', -1.3, 1.5, 0.36], ['env.tuft_a', -3, 1.2, 0.4], ['env.flower_pink', 4.4, 0.6, 0.6], ['env.tuft_b', 2.9, 1.2, 0.4]]) add(n, x, z, s, x * 3);
+    add('castle_blue', 0.4, -33, 5.2, 0.1);
+    add('home_b_red', -4.9, -8, 2.9, 0.75); add('home_a_yellow', 5.0, -9.6, 2.9, -0.75); add('windmill_blue', -8.6, -14, 3.8, 0.5); add('home_b_green', 9.2, -14.5, 3.2, -0.6); add('tower_a_red', 5.4, -20, 2.7); add('tower_a_blue', -5.0, -20, 2.7);
+    add('market_red', 4.0, -4.4, 1.9, -0.9); add('chest', 2.35, -0.9, 0.62, -0.5); add('barrel', -2.35, -1.5, 0.8); add('barrel', -3.05, -1.0, 0.72); add('crate', -2.8, -2.35, 0.8, 0.3); add('lantern_standing', 1.95, 0.35, 0.6, 0.2); add('lantern_standing', -1.95, 0.25, 0.6, -0.2);
+    const r = random(5);
+    for (let i = 0; i < 60; i++) { const s = r() < 0.5 ? -1 : 1, z = -3 - r() * 26, x = s * (4.6 + r() * 9 + -z * 0.18); if (Math.abs(x) < 7 && z > -16 && z < -6) continue; add(t.trees[i % 3], x, z, 0.42 + r() * 0.25, r() * 6, 0, 1.0 + r() * 0.25); }
+    for (let i = 0; i < 16; i++) { const s = i % 2 ? -1 : 1; add(['rock_a', 'rock_b', 'rock_c', 'rock_e'][i % 4], s * (1.9 + r() * 0.35), 1.2 - i * 0.55, 0.9 + r() * 0.8, r() * 6); }
+    add('hills_a', -13, -20, 5, 1); add('hills_b', 13, -21, 5, 2); add('cloud_big', -7, -30, 3.4, 0, 11, 1.3); add('cloud_big', 8, -32, 4.2, 1, 13, 1.3);
     return g;
   }
 
@@ -541,8 +558,8 @@ export class World {
     fx.end(dt);
     const wide = c.aspect > 1.15;
     c.fov = wide ? 27 : 36;
-    c.position.set(0, 1.7, wide ? 6.6 : 9.2);
-    c.lookAt(0, wide ? 1.18 : 1.05, 0);
+    c.position.set(0, wide ? 2.1 : 2.5, wide ? 7 : 9.4);
+    c.lookAt(0, wide ? 1.1 : 1.02, 0);
     if (view.shiftX || view.shiftY) c.setViewOffset(this.width, this.height, view.shiftX * this.width, view.shiftY * this.height, this.width, this.height); else c.clearViewOffset();
     c.updateProjectionMatrix();
     this.sun.position.set(-4.5, 8, 6.5);

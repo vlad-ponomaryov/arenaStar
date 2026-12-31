@@ -59,7 +59,7 @@ async function start() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  const [sim, pack] = await Promise.all([loadSim(), loadBytes('assets.bin', (k) => progress('assets', k), 2.9e6)]);
+  const [sim, pack] = await Promise.all([loadSim(), loadBytes('assets.bin', (k) => progress('assets', k), 3.7e6)]);
   const assets = new Assets(pack.buffer, (bytes) => createImageBitmap(new Blob([bytes], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).catch(() => createImageBitmap(new Blob([bytes], { type: 'image/webp' }))));
   await assets.loadImages((k) => progress('pictures', k));
   for (const [name, weight] of [['font.bold', '700'], ['font.extrabold', '800']]) {

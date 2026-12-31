@@ -117,9 +117,8 @@ export class UI {
   menu(state, order, content) {
     const { w, h, s, safe, wide } = this, id = order[state.fighter], hero = HEROES[id], def = content.fighters[state.fighter], g = this.g;
     const pad = 16 * s, left = safe.left + pad, right = w - safe.right - pad, top = safe.top + pad * 0.8, bottom = h - safe.bottom - pad * 0.8;
-    // Shade behind the text, so it reads on any scenery.
-    const shade = (x0, y0, x1, y1, a) => { const f = g.createLinearGradient(x0, y0, x1, y1); f.addColorStop(0, `rgba(22,16,44,${a})`); f.addColorStop(1, 'rgba(22,16,44,0)'); g.fillStyle = f; g.fillRect(0, 0, w, h); };
-    if (wide) { shade(0, 0, w * 0.42, 0, 0.72); shade(w, 0, w * 0.6, 0, 0.72); } else { { const f = g.createLinearGradient(0, h * 0.34, 0, h * 0.62); f.addColorStop(0, 'rgba(30,22,60,0)'); f.addColorStop(0.45, 'rgba(30,22,60,0.72)'); f.addColorStop(1, 'rgba(30,22,60,0.94)'); g.fillStyle = f; g.fillRect(0, h * 0.34, w, h); } shade(0, 0, 0, h * 0.24, 0.62); }
+    const shade = (x0, y0, x1, y1, a) => { const f = g.createLinearGradient(x0, y0, x1, y1); f.addColorStop(0, `rgba(29,22,58,${a})`); f.addColorStop(1, 'rgba(29,22,58,0)'); g.fillStyle = f; g.fillRect(0, 0, w, h); };
+    if (wide) { shade(0, 0, w * 0.4, 0, 0.85); shade(w, 0, w * 0.62, 0, 0.85); }
     this.text('ARENA', left, top + 20 * s, 34 * s, { outline: 6 * s, color: SUN });
     this.button('sound', right - 46 * s, top, 46 * s, 44 * s, state.sound ? '♪' : '✕', { size: 22 * s, fill: state.sound ? '#4b3f78' : '#7a4358' });
 
@@ -182,17 +181,24 @@ export class UI {
       bots(rx, bottom - 72 * s - 58 * s, rw, 44 * s);
       modes(rx, bottom - 72 * s - 84 * s - mh * 2 - 8 * s - 8 * s, rw, mh);
     } else {
-      const cw = right - left, size = Math.min((cw - 5 * 7 * s) / 6, 74 * s), ph = 66 * s, mh = 56 * s;
+      const cw = right - left, size = Math.min((cw - 5 * 7 * s) / 6, 74 * s), ph = 62 * s, mh = 54 * s, tall = h > 640 * s;
+      const sheet = bottom - ph - 50 * s - mh * 2 - 18 * s - size - 14 * s - (tall ? 82 * s : 0) - 56 * s;
+      const f = g.createLinearGradient(0, sheet, 0, h);
+      f.addColorStop(0, '#43368a');
+      f.addColorStop(0.5, '#2c2359');
+      f.addColorStop(1, '#231b47');
+      this.rect(-6 * s, sheet - 5 * s, w + 12 * s, h - sheet + 60 * s, 30 * s, 'rgba(255,255,255,0.28)');
+      this.rect(-6 * s, sheet, w + 12 * s, h - sheet + 60 * s, 28 * s, f);
       let y = bottom - ph;
       play(left, y, cw, ph);
-      y -= 52 * s;
-      bots(left, y, cw, 42 * s);
-      y -= mh * 2 + 18 * s;
+      y -= 50 * s;
+      bots(left, y, cw, 41 * s);
+      y -= mh * 2 + 17 * s;
       modes(left, y, cw, mh);
       y -= size + 14 * s;
       chips(left, y, size, 7 * s, 6);
-      if (h > 640 * s) { y -= 72 * s; skills(left, y, cw); }
-      card(left, y - 74 * s, cw);
+      if (tall) { y -= 74 * s; skills(left, y, cw); }
+      card(left, sheet + 4 * s, cw);
     }
   }
 
@@ -200,7 +206,7 @@ export class UI {
   fight(sim, world, controls, order, dt) {
     const { w, h, s, safe, g } = this, me = sim.fighter(0), at = {};
     if (world.hurtFlash > 0 || (me.alive && me.health / me.maxHealth < 0.3)) {
-      const a = Math.max(world.hurtFlash * 0.55, me.alive && me.health / me.maxHealth < 0.3 ? 0.22 + Math.sin(this.time * 6) * 0.08 : 0);
+      const a = Math.max(world.hurtFlash * 0.4, me.alive && me.health / me.maxHealth < 0.3 ? 0.16 + Math.sin(this.time * 6) * 0.06 : 0);
       const f = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.42, w / 2, h / 2, Math.hypot(w, h) * 0.55);
       f.addColorStop(0, 'rgba(255,40,40,0)');
       f.addColorStop(1, `rgba(255,30,40,${a})`);
@@ -211,7 +217,7 @@ export class UI {
       const hero = world.heroes[i];
       if (!hero.seen) continue;
       const f = sim.fighter(i);
-      world.project(hero.x, 2.2 * hero.info.size + 0.12, hero.y, at);
+      world.project(hero.x, hero.height + 0.15, hero.y, at);
       this.sign(at.x, at.y, f, i, me, sim, hero);
     }
     for (const t of world.texts) {
@@ -258,15 +264,15 @@ export class UI {
   }
 
   sign(x, y, f, i, me, sim, hero) {
-    const { s, g } = this, own = i === 0, ally = f.team === me.team, w = (own ? 74 : 62) * s, h = (own ? 13 : 11) * s, k = clamp(f.health / f.maxHealth, 0, 1), color = own ? OWN : ally ? ALLY : ENEMY;
+    const { s, g } = this, own = i === 0, ally = f.team === me.team, w = (own ? 66 : 54) * s, h = (own ? 12 : 10) * s, k = clamp(f.health / f.maxHealth, 0, 1), color = own ? OWN : ally ? ALLY : ENEMY;
     hero.bar = hero.bar === undefined ? k : k > hero.bar ? k : lerp(hero.bar, k, 0.12);
     const top = y - (own ? 12 : 6) * s;
-    this.text(own ? 'Вы' : HEROES[hero.id].name, x, top - 11 * s, (own ? 14 : 12.5) * s, { align: 'center', outline: 3.5 * s, color: own ? '#eaffef' : ally ? '#dcefff' : '#ffe0dc' });
+    this.text(own ? 'Вы' : HEROES[hero.id].name, x, top - 9 * s, (own ? 13 : 11) * s, { align: 'center', outline: 3 * s, color: own ? '#eaffef' : ally ? '#dcefff' : '#ffe0dc' });
     this.rect(x - w / 2 - 2 * s, top - 2 * s, w + 4 * s, h + 4 * s, 6 * s, INK);
     this.rect(x - w / 2, top, w, h, 4.5 * s, '#4b3b57');
     if (hero.bar > k) this.rect(x - w / 2, top, w * hero.bar, h, 4.5 * s, '#fff2c4');
     if (k > 0.01) { this.rect(x - w / 2, top, w * k, h, 4.5 * s, color); this.rect(x - w / 2 + 2 * s, top + 1.5 * s, Math.max(0, w * k - 4 * s), h * 0.32, 2 * s, 'rgba(255,255,255,0.4)'); }
-    this.text(String(Math.ceil(f.health)), x, top + h / 2, (own ? 11.5 : 10) * s, { align: 'center', outline: 3 * s });
+    this.text(String(Math.ceil(f.health)), x, top + h / 2, (own ? 10.5 : 9) * s, { align: 'center', outline: 2.6 * s });
     if (own) {
       const def = sim.content.fighters[f.def], n = sim.content.rules.maxCharges, gap = 3 * s, cw = (w - gap * (n - 1)) / n;
       for (let c = 0; c < n; c++) {
@@ -288,7 +294,7 @@ export class UI {
 
   scoreAcorns(sim, me) {
     const { w, s, safe, g } = this, target = sim.content.acorns.target, a = sim.now[me.team === 0 ? 6 : 7], b = sim.now[me.team === 0 ? 7 : 6];
-    const left = Math.max(0, (sim.content.acorns.duration - sim.tick) * TICK), cy = safe.top + 30 * s, half = 32 * s, bw = Math.min(118 * s, w / 2 - 78 * s);
+    const left = Math.max(0, (sim.content.acorns.duration - sim.tick) * TICK), cy = safe.top + 31 * s, half = 32 * s, bw = Math.min(118 * s, w / 2 - half - 66 * s);
     const side = (dir, value, color) => {
       const x = dir < 0 ? w / 2 - half - bw : w / 2 + half;
       this.rect(x - 2 * s, cy - 15 * s, bw + 4 * s, 30 * s, 15 * s, 'rgba(27,21,48,0.78)');

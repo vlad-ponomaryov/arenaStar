@@ -1,38 +1,51 @@
 // Shared look: palette of the two locations and the material patches (vertex colours, warm rim light, coloured shade).
 import * as THREE from 'three';
 
-export const HERO_HEIGHT = 2.05;
-
+// Everything that differs between the places. `stone` tints the wall blocks, `snow` covers whatever looks up.
 export const THEMES = {
-  meadow: {
-    sky: 0x8fd0c8, sun: 0xfff0cf, sunPower: 2.5, hemiSky: 0xcfe6ff, hemiGround: 0xb98f5c, hemiPower: 1.55,
-    floor: 0xffffff, floorTexture: 'tex.sand', meadow: 0xd4f0b0, meadowTexture: 'tex.grass',
-    grassRoot: 0x0f5b45, grassMid: 0x1f9a62, grassTip: 0x8ff08a,
-    waterDeep: 0x2a8fd6, waterLight: 0x7fe3f5, rim: 0xb87b43, stone: 0xfff3dc, stoneSide: 0xe7a765, snow: 0,
-    trees: ['env.tree_round', 'env.tree_wide', 'env.tree_tall'],
+  glade: {
+    sky: 0x86cdf0, sun: 0xfff0cc, sunPower: 2.75, hemiSky: 0xcfe4ff, hemiGround: 0x9fae5a, hemiPower: 1.5,
+    grass: 0x86c440, grassDark: 0x68ad38, grassLight: 0xb4dc58, dirt: 0xe8c88c, dirtEdge: 0xc79a5c, far: 0x6fb23c,
+    stone: [1.5, 1.45, 1.36], top: [1.75, 1.72, 1.62], snow: 0, bank: 0xc9b48e,
+    bladeRoot: 0x0f5a38, bladeMid: 0x27954a, bladeTip: 0x9fe85c,
+    waterDeep: 0x2b8fe0, waterLight: 0x8fe6ff,
+    trees: ['pine_a', 'pine_b', 'pine_c'], fence: 'fence_stone_straight',
   },
   snow: {
-    sky: 0xbfd8ee, sun: 0xffeedd, sunPower: 2.1, hemiSky: 0xdcebff, hemiGround: 0x9fb2d8, hemiPower: 1.75,
-    floor: 0xf1f6ff, floorTexture: null, meadow: 0xeaf2ff, meadowTexture: null,
-    grassRoot: 0x1c4c58, grassMid: 0x3b8b86, grassTip: 0xf4fbff,
-    waterDeep: 0x58a9d8, waterLight: 0xd5f3ff, rim: 0x8a6a55, stone: 0xf7fbff, stoneSide: 0xb7a08e, snow: 1,
-    trees: ['pine'],
+    sky: 0xb7d9f3, sun: 0xffe9d2, sunPower: 2.3, hemiSky: 0xd6e8ff, hemiGround: 0x8fa6d6, hemiPower: 1.55,
+    grass: 0xdfeaf8, grassDark: 0xc9dbf0, grassLight: 0xffffff, dirt: 0xd9c6ae, dirtEdge: 0xb79f88, far: 0xdfeaf8,
+    stone: [1.1, 1.24, 1.5], top: [1.4, 1.5, 1.7], snow: 0.95, bank: 0xeaf3ff,
+    bladeRoot: 0x1d5a6c, bladeMid: 0x3f9a9c, bladeTip: 0xe8fbff,
+    waterDeep: 0x4aa3dd, waterLight: 0xdaf5ff,
+    trees: ['frost_a', 'frost_b', 'frost_c'], fence: 'fence_wood_straight',
+  },
+  fall: {
+    sky: 0x7a5f94, sun: 0xffcf94, sunPower: 2.9, hemiSky: 0xbdb8f6, hemiGround: 0x8a6a4a, hemiPower: 1.5,
+    grass: 0xa0ac50, grassDark: 0x869848, grassLight: 0xc9bd5c, dirt: 0xe0b880, dirtEdge: 0xb48a5c, far: 0x8a9646,
+    stone: [1.05, 0.98, 1.25], top: [1.35, 1.25, 1.55], snow: 0, bank: 0x8c7a88,
+    bladeRoot: 0x7a3418, bladeMid: 0xc8601e, bladeTip: 0xffc24e,
+    waterDeep: 0x2f6fae, waterLight: 0x8ed0f0,
+    trees: ['fall_a', 'fall_b', 'fall_c', 'fall_d'], fence: 'fence',
   },
 };
+export const themeOf = (id) => (id.includes('snow') ? 'snow' : id.includes('thicket') ? 'fall' : 'glade');
 
 export const TEAM = { ally: 0x35a7ff, enemy: 0xff4d4d, own: 0x6dff9a };
 
 // Rim light from above and a slightly violet shade: the toy look of the concept art (Docs/Art-Spec.md), cheap enough for a phone.
-export function dress(material, { rim = 0.35, rimColor = 0xfff2d8, sway = 0, squash = false } = {}) {
-  const uniforms = { uTime: shared.time, uRim: { value: rim }, uRimColor: { value: new THREE.Color(rimColor) }, uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color(0xffffff) } };
+export function dress(material, { rim = 0.35, rimColor = 0xfff2d8, lift = 0, snow = 0 } = {}) {
+  const uniforms = { uTime: shared.time, uRim: { value: rim }, uLift: { value: lift }, uSnow: { value: snow }, uRimColor: { value: new THREE.Color(rimColor) }, uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color(0xffffff) } };
   material.userData.uniforms = uniforms;
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vUpN;').replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n  vUpN = inverseTransformDirection(transformedNormal, viewMatrix);');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uRim; uniform vec3 uRimColor; uniform float uFlash; uniform vec3 uFlashColor;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.97, 1.0), smoothstep(0.35, 0.75, normalize(vUpN).y) * uSnow);')
+      .replace('#include <common>', '#include <common>\nuniform float uRim; uniform float uLift; uniform float uSnow; varying vec3 vUpN; uniform vec3 uRimColor; uniform float uFlash; uniform vec3 uFlashColor;')
       .replace('#include <opaque_fragment>', `
         float rimAmount = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.6) * uRim * (0.55 + 0.45 * clamp(normal.y, -1.0, 1.0));
         outgoingLight += rimAmount * uRimColor * (0.35 + diffuseColor.rgb);
+        outgoingLight += diffuseColor.rgb * uLift;
         outgoingLight = mix(outgoingLight, uFlashColor, uFlash);
         #include <opaque_fragment>`);
     material.userData.shader = s;
@@ -44,10 +57,10 @@ export function dress(material, { rim = 0.35, rimColor = 0xfff2d8, sway = 0, squ
 export const shared = { time: { value: 0 } };
 
 export function toy(options = {}) {
-  const { rim, rimColor, shine = 0, ...rest } = options;
+  const { rim, rimColor, lift, snow, shine = 0, ...rest } = options;
   const m = shine ? new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 40, specular: new THREE.Color(shine, shine, shine), ...rest })
     : new THREE.MeshLambertMaterial({ vertexColors: true, ...rest });
-  return dress(m, { rim, rimColor });
+  return dress(m, { rim, rimColor, lift, snow });
 }
 
 // Box with rounded edges and a vertex colour: half sizes, corner radius, colour from (x, y, z, normal).

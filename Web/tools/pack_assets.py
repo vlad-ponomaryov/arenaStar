@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Packs the game's own models, textures, icons, font and sounds into Web/site/assets.bin for the browser version.
+"""Packs the models, textures, icons, font and sounds into Web/site/assets.bin for the browser version.
 
 Everything comes from this repository (licences: Docs/AssetLicenses.md); nothing is downloaded.
 Needs: python3 with numpy and Pillow, ffmpeg (sounds -> mp3). Run from anywhere: python3 Web/tools/pack_assets.py
@@ -9,6 +9,8 @@ import io, json, pathlib, struct, subprocess, sys
 import numpy as np
 from PIL import Image
 
+import kaykit
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 ART3D = ROOT / 'Art/Source/3D'
 TEX = ROOT / 'Assets/_Project/Art/Textures'
@@ -16,15 +18,8 @@ UI = ROOT / 'Assets/_Project/Art/UI/Sprites'
 AUDIO = ROOT / 'Assets/_Project/Audio/Fighters'
 OUT = ROOT / 'Web/site/assets.bin'
 
-# Fighter id in the simulation -> model, weapon, sound folder.
-HEROES = {
-    'pix': ('theo/theo_v3_game', 'theo/theo_blaster', 'Theo'),
-    'bruno': ('kovach/kovach_game', 'kovach/kovach_weapon', 'Kovach'),
-    'chomp': ('gala/gala_game', 'gala/gala_weapon', 'Gala'),
-    'kora': ('elixa/elixa_game', 'elixa/elixa_weapon', 'Elixa'),
-    'nova': ('lark/lark_game', 'lark/lark_weapon', 'Lark'),
-    'vex': ('zip/zip_game', 'zip/zip_weapon', 'Zip'),
-}
+# Fighter id in the simulation -> sound folder. Models: kaykit.py.
+SOUNDS = {'pix': 'Theo', 'bruno': 'Kovach', 'chomp': 'Gala', 'kora': 'Elixa', 'nova': 'Lark', 'vex': 'Zip'}
 TYPES = {5120: 'i1', 5121: 'u1', 5122: '<i2', 5123: '<u2', 5125: '<u4', 5126: '<f4'}
 SIZES = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
 
@@ -44,6 +39,14 @@ def image(img, quality=86, alpha=False):
     b = io.BytesIO()
     img.save(b, 'WEBP', quality=quality, method=6)
     return b.getvalue()
+
+
+def add_parts(name, parts, **meta):
+    data, at = b'', {}
+    for k, v in parts.items():
+        at[k] = [len(data), len(v)]
+        data += v + b'\0' * (-len(v) % 4)
+    add(name, data, parts=at, **meta)
 
 
 class Glb:
@@ -114,31 +117,29 @@ def pack_mesh(name, path, texture_size=0):
     for node in g.j['nodes']:
         if node.get('name') == 'Muzzle':
             meta['muzzle'] = node['translation']
-    data, meta['parts'] = b'', {}
-    for k, v in parts.items():
-        meta['parts'][k] = [len(data), len(v)]
-        data += v + b'\0' * (-len(v) % 4)
-    add(name, data, **meta)
+    add_parts(name, parts, **meta)
     if textured:
         t = g.texture().convert('RGB').resize((texture_size, texture_size), Image.LANCZOS)
         add(name + '.tex', image(t, 88))
 
 
 def main():
-    for hero, (body, weapon, sounds) in HEROES.items():
-        pack_mesh('hero.' + hero, ART3D / (body + '.glb'), 1024)
-        pack_mesh('weapon.' + hero, ART3D / (weapon + '.glb'), 512)
+    for hero, sounds in SOUNDS.items():
+        verts, parts, bones = kaykit.hero(hero)
+        add_parts('hero.' + hero, parts, verts=verts, bones=bones)
         folder = AUDIO / sounds
         for wav in sorted(folder.glob('*.wav')):
             key = wav.stem.split('_', 1)[1].replace('shot', 'attack')
             mp3 = subprocess.run(['ffmpeg', '-v', 'error', '-i', wav, '-ac', '1', '-ar', '44100', '-b:a', '80k', '-map_metadata', '-1',
                                   '-f', 'mp3', '-'], check=True, capture_output=True).stdout
             add('sound.%s.%s' % (hero, key), mp3)
-    for glb in sorted((ART3D / 'env/export').glob('*.glb')):
-        pack_mesh('env.' + glb.stem, glb)
-    for name, path, size in (('sand', 'Env/Sand', 512), ('grass', 'Flow/Grass', 512), ('planks', 'Flow/WallPlanks', 512),
-                             ('crate', 'Flow/CratePlanks', 512), ('wicker', 'Flow/Wicker', 256), ('stone', 'Env/WallTop', 256)):
-        add('tex.' + name, image(Image.open(TEX / (path + '.png')).convert('RGB').resize((size, size), Image.LANCZOS)))
+    data, meta = kaykit.clips()
+    add('clips', data, clips=meta)
+    for name in kaykit.ENV:
+        verts, parts = kaykit.scenery(name)
+        add_parts('kit.' + name, parts, verts=verts)
+    for name in ('acorn', 'acorn_gold', 'stump_hollow'):
+        pack_mesh('env.' + name, ART3D / 'env/export' / (name + '.glb'))
     for png in sorted(UI.glob('Icon*.png')):
         add('icon.' + png.stem[4:].lower(), image(Image.open(png).convert('RGBA'), 92))
     for ttf in sorted((ROOT / 'Assets/_Project/Art/Fonts').rglob('*.ttf')):

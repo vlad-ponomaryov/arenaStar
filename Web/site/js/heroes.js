@@ -1,185 +1,200 @@
-// The six fighters: names, colours, and the procedural animation of the game's own rigged models.
+// The six fighters: names, colours, and their moves. Models and motion: KayKit (CC0), put together by Web/tools/kaykit.py.
 import * as THREE from 'three';
-import { HERO_HEIGHT, dress, toy, clamp, lerp, smooth } from './look.js';
+import { dress, clamp, lerp, smooth } from './look.js';
 
-// Order and ids as in the content pack. `shot` = the look of the attack.
+// Order and ids as in the content pack. `shot` = the look of the attack. Clips: [name, from second, to second, speed].
 export const HEROES = {
-  pix: { name: 'Тео', role: 'Стрелок', line: 'Космический рейнджер с огромным бластером', color: 0xff8a2b, shot: 0x43dcff, size: 1, attack: 'Струя', ult: 'Большой плюх', trick: 'Пузо-слайд', ultText: 'Веер из десяти капель', trickText: 'Рывок в сторону движения' },
-  bruno: { name: 'Ковач', role: 'Танк', line: 'Великан-кузнец, спокойный и очень крепкий', color: 0xe0a030, shot: 0xffa23a, size: 1.22, attack: 'Наковальня', ult: 'Раскалённый разбег', trick: 'Закалка', ultText: 'Бежит и проламывает стены', trickText: 'На две секунды меньше урона' },
-  chomp: { name: 'Гала', role: 'Метатель', line: 'Звезда шоу талантов, бросает хлопушки через стены', color: 0xff5fae, shot: 0xff6fb8, size: 1, attack: 'Хлопушка', ult: 'Большой номер', trick: 'Сюрприз', ultText: 'Катится прямо и ломает стены', trickText: 'Ловушка под ноги врагу' },
-  kora: { name: 'Эликса', role: 'Поддержка', line: 'Ученица ведьмы: врагам вредит, своих лечит', color: 0x9a62ff, shot: 0xffb930, size: 1, attack: 'Склянка', ult: 'Купол', trick: 'Котелок', ultText: 'Купол не пускает снаряды и лечит', trickText: 'Лечит себя и своих рядом' },
-  nova: { name: 'Ларк', role: 'Снайпер', line: 'Разведчица с дроном, бьёт дальше всех', color: 0x35c7b8, shot: 0x5ef0e2, size: 1, attack: 'Маячок', ult: 'Глаз неба', trick: 'Винты!', ultText: 'Команда видит всех врагов', trickText: 'Сдувает врагов рядом' },
-  vex: { name: 'Зип', role: 'Ассасин', line: 'Паркурщик с тросом: догонит и убежит', color: 0xf0335f, shot: 0xff5577, size: 0.96, attack: 'Хлопки', ult: 'Трос', trick: 'Дымок', ultText: 'Подтягивается к стене или врагу', trickText: 'Невидимость на полторы секунды' },
+  pix: { name: 'Тео', role: 'Стрелок', line: 'Рыцарь с водяным посохом', color: 0xff9a2e, shot: 0x3fd0ff, size: 1, attack: 'Струя', ult: 'Большой плюх', trick: 'Пузо-слайд', ultText: 'Веер из десяти капель', trickText: 'Рывок в сторону движения',
+    idle: 'Idle', acts: [['Spellcast_Shoot', 0.3, 0.93, 1.5], ['Spellcast_Raise', 0.7, 1.7, 1.5], ['Dodge_Forward', 0, 0.4, 0.9]] },
+  bruno: { name: 'Ковач', role: 'Танк', line: 'Великан с топором, спокойный и очень крепкий', color: 0xf0b429, shot: 0xffa23a, size: 1.2, attack: 'Наковальня', ult: 'Раскалённый разбег', trick: 'Закалка', ultText: 'Бежит и проламывает стены', trickText: 'На две секунды меньше урона',
+    idle: '2H_Melee_Idle', hold: 0.75, acts: [['2H_Melee_Attack_Slice', 0.33, 1.1, 1.35], ['2H_Melee_Attack_Spin', 0.5, 1.6, 1.3], ['Block', 0.1, 1.0, 1.0]] },
+  chomp: { name: 'Гала', role: 'Метатель', line: 'Звезда шоу талантов, бросает хлопушки через стены', color: 0xff5fae, shot: 0xff6fb8, size: 1, attack: 'Хлопушка', ult: 'Большой номер', trick: 'Сюрприз', ultText: 'Катится прямо и ломает стены', trickText: 'Ловушка под ноги врагу',
+    idle: 'Idle', acts: [['Throw', 0.52, 1.3, 1.5], ['Throw', 0.45, 1.37, 1.3], ['Interact', 0.3, 1.0, 1.6]] },
+  kora: { name: 'Эликса', role: 'Поддержка', line: 'Ученица ведьмы: врагам вредит, своих лечит', color: 0x9a62ff, shot: 0xffb930, size: 1, attack: 'Склянка', ult: 'Купол', trick: 'Котелок', ultText: 'Купол не пускает снаряды и лечит', trickText: 'Лечит себя и своих рядом',
+    idle: 'Idle', acts: [['Throw', 0.52, 1.3, 1.5], ['Spellcast_Raise', 0.7, 1.8, 1.4], ['Spellcast_Raise', 0.7, 1.7, 1.7]] },
+  nova: { name: 'Ларк', role: 'Снайпер', line: 'Разведчица с большим арбалетом, бьёт дальше всех', color: 0x25c4b0, shot: 0x5ef0e2, size: 1, attack: 'Маячок', ult: 'Глаз неба', trick: 'Винты!', ultText: 'Команда видит всех врагов', trickText: 'Сдувает врагов рядом',
+    idle: '2H_Ranged_Aiming', hold: 1, acts: [['2H_Ranged_Shoot', 0.1, 0.9, 1.2], ['Cheer', 0.2, 1.1, 1.2], ['2H_Melee_Attack_Spin', 0.6, 1.5, 1.7]] },
+  vex: { name: 'Зип', role: 'Ассасин', line: 'Скелет с кинжалами и тросом: догонит и убежит', color: 0xf0335f, shot: 0xff5577, size: 0.96, attack: 'Хлопки', ult: 'Трос', trick: 'Дымок', ultText: 'Подтягивается к стене или врагу', trickText: 'Невидимость на полторы секунды',
+    idle: 'Unarmed_Idle', acts: [['Dualwield_Melee_Attack_Slice', 0.28, 0.95, 1.9], ['1H_Ranged_Shoot', 0.1, 0.8, 1.3], ['Dodge_Backward', 0, 0.4, 0.8]] },
 };
+export const HERO_SCALE = 0.86;
 
-const E = new THREE.Euler(), Q = new THREE.Quaternion();
-const outline = new THREE.MeshBasicMaterial({ color: 0x24170f, side: THREE.BackSide });
-outline.onBeforeCompile = (s) => {
-  s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `
-    #ifdef USE_SKINNING
-      transformed += normalize(objectNormal) * 0.0085;
-    #else
-      transformed += normalize(normal) * 0.0085;
-    #endif
-    #include <project_vertex>`);
-};
+const UPPER = /^(spine|chest|head|upperarm|lowerarm|wrist|hand|handslot)/, E = new THREE.Euler(), Q = new THREE.Quaternion(), STRIDE = 7;
+
+// Frames of all clips (assets 'clips'): pose() mixes one clip into a pose with a weight for legs and for the upper body.
+class Moves {
+  constructor(assets, bones) {
+    const b = assets.bytes('clips');
+    this.data = new Int16Array(b.buffer, b.byteOffset, b.byteLength / 2);
+    this.clips = assets.index.clips.clips;
+    this.count = bones.length;
+    this.upper = bones.map((x) => UPPER.test(x.name));
+  }
+
+  length(name) { return (this.clips[name][1] - 1) / 30; }
+
+  // pose = Float32Array(count * 7): x y z w, tx ty tz.
+  pose(out, name, time, legs, body, loop) {
+    const [at, frames] = this.clips[name], last = frames - 1;
+    let f = time * 30;
+    f = loop ? ((f % last) + last) % last : clamp(f, 0, last);
+    const i = Math.min(last - (last > 0 ? 1 : 0), Math.floor(f)), k = f - i, d = this.data, size = this.count * STRIDE, a0 = at + i * size, b0 = last > 0 ? a0 + size : a0;
+    for (let b = 0; b < this.count; b++) {
+      const w = this.upper[b] ? body : legs;
+      if (w <= 0.001) continue;
+      const o = b * STRIDE, a = a0 + o, c = b0 + o;
+      const same = d[a] * d[c] + d[a + 1] * d[c + 1] + d[a + 2] * d[c + 2] + d[a + 3] * d[c + 3] < 0 ? -1 : 1;
+      let x = (d[a] * (1 - k) + d[c] * k * same) / 32767, y = (d[a + 1] * (1 - k) + d[c + 1] * k * same) / 32767, z = (d[a + 2] * (1 - k) + d[c + 2] * k * same) / 32767, v = (d[a + 3] * (1 - k) + d[c + 3] * k * same) / 32767;
+      if (out[o] * x + out[o + 1] * y + out[o + 2] * z + out[o + 3] * v < 0) { x = -x; y = -y; z = -z; v = -v; }
+      const m = w >= 0.999 ? 1 : w;
+      out[o] += (x - out[o]) * m; out[o + 1] += (y - out[o + 1]) * m; out[o + 2] += (z - out[o + 2]) * m; out[o + 3] += (v - out[o + 3]) * m;
+      const n = 1 / (Math.hypot(out[o], out[o + 1], out[o + 2], out[o + 3]) || 1);
+      for (let j = 0; j < 4; j++) out[o + j] *= n;
+      for (let j = 4; j < 7; j++) out[o + j] += ((d[a + j] * (1 - k) + d[c + j] * k) / 8192 - out[o + j]) * m;
+    }
+  }
+}
 
 export class Hero {
   constructor(assets, id) {
     this.id = id;
     this.info = HEROES[id];
-    const model = assets.mesh('hero.' + id), weapon = assets.mesh('weapon.' + id);
-    this.material = dress(new THREE.MeshPhongMaterial({ vertexColors: true, map: model.texture, shininess: 28, specular: 0x2a2622 }), { rim: 0.55 });
-    this.weaponMaterial = dress(new THREE.MeshPhongMaterial({ vertexColors: true, map: weapon.texture, shininess: 50, specular: 0x555555 }), { rim: 0.5 });
+    const model = assets.mesh('hero.' + id);
+    this.moves = assets.moves ??= new Moves(assets, model.bones);
+    this.material = dress(new THREE.MeshLambertMaterial({ vertexColors: true }), { rim: 0.5, lift: 0.1 });
     this.group = new THREE.Group(); // position and heading
     this.body = new THREE.Group(); // squash, hop, fall
     this.group.add(this.body);
-    this.scale = HERO_HEIGHT * this.info.size;
-    this.bones = {};
-    this.rest = {};
-    const bones = model.bones.map((b) => {
+    this.scale = HERO_SCALE * this.info.size;
+    this.height = (id === 'kora' ? 2.72 : id === 'pix' ? 2.45 : 2.3) * this.scale;
+    this.bones = model.bones.map((b) => {
       const bone = new THREE.Bone();
       bone.name = b.name;
       bone.position.fromArray(b.t);
       bone.quaternion.fromArray(b.r);
-      this.bones[b.name] = bone;
-      this.rest[b.name] = { q: bone.quaternion.clone(), p: bone.position.clone() };
       return bone;
     });
-    const root = new THREE.Group();
-    model.bones.forEach((b, i) => (b.parent >= 0 ? bones[b.parent] : root).add(bones[i]));
-    root.updateMatrixWorld(true);
-    const skeleton = new THREE.Skeleton(bones);
+    model.bones.forEach((b, i) => (b.parent >= 0 ? this.bones[b.parent] : this.body).add(this.bones[i]));
+    this.body.updateMatrixWorld(true);
     this.mesh = new THREE.SkinnedMesh(model.geometry, this.material);
-    this.hull = new THREE.SkinnedMesh(model.geometry, outline);
-    for (const m of [this.mesh, this.hull]) {
-      m.bind(skeleton, new THREE.Matrix4());
-      m.frustumCulled = false;
-      root.add(m);
-    }
-    this.mesh.castShadow = true;
-    // The weapon is modelled at the grip, upright: cancel the rest turn of the bone it hangs on.
-    const prop = this.bones.Prop, turn = new THREE.Quaternion();
-    prop.getWorldQuaternion(turn);
-    this.weapon = new THREE.Mesh(weapon.geometry, this.weaponMaterial);
-    const weaponHull = new THREE.Mesh(weapon.geometry, outline);
-    for (const m of [this.weapon, weaponHull]) {
-      m.quaternion.copy(turn).invert();
-      prop.add(m);
-    }
-    this.weapon.castShadow = true;
-    this.muzzle = new THREE.Object3D();
-    this.muzzle.position.fromArray(weapon.muzzle || [0, 0.05, 0.4]);
-    this.weapon.add(this.muzzle);
-    this.body.add(root);
+    this.mesh.bind(new THREE.Skeleton(this.bones), new THREE.Matrix4());
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.body.add(this.mesh);
+    this.head = this.bones.find((b) => b.name === 'head');
+    this.chest = this.bones.find((b) => b.name === 'chest');
+    this.hips = this.bones.find((b) => b.name === 'hips');
+    this.slot = this.bones.find((b) => b.name === 'handslot.r');
+    this.out = new Float32Array(this.bones.length * STRIDE);
     this.body.scale.setScalar(this.scale);
-    // Eyelids are closed in the model: hidden except for a blink.
-    this.lids = [this.bones.LidL, this.bones.LidR].filter(Boolean);
     this.reset();
   }
 
   reset() {
-    Object.assign(this, { yaw: 0, phase: Math.random() * 6, run: 0, kick: 0, swing: 0, side: 1, hurt: 0, flash: 0, fall: 0, cheer: 0, dash: 0, blink: 1 + Math.random() * 3, dead: false, time: Math.random() * 10, spin: 0 });
+    Object.assign(this, { yaw: 0, phase: Math.random(), run: 0, legs: [1, 0, 0, 0], act: null, hurt: 0, flash: 0, fall: 0, cheer: 0, dash: 0, kick: 0, dead: false, time: Math.random() * 10, turnLegs: 0 });
+    for (let b = 0; b < this.bones.length; b++) this.out[b * STRIDE + 3] = 1;
+    this.moves.pose(this.out, this.info.idle, 0, 1, 1, true);
     this.body.position.set(0, 0, 0);
     this.body.rotation.set(0, 0, 0);
     this.body.scale.setScalar(this.scale);
   }
 
-  // Extra turn of a bone in the model's space (x = nod, y = turn, z = tilt) on top of its rest pose.
-  turn(name, x, y = 0, z = 0) {
-    const b = this.bones[name];
-    if (b) b.quaternion.copy(Q.setFromEuler(E.set(x, y, z))).multiply(this.rest[name].q);
+  // slot: 0 attack, 1 ult, 2 trick.
+  attack(slot = 0) {
+    const [name, from, to, speed] = this.info.acts[slot];
+    this.act = { name, at: from, from, to, speed, full: name.startsWith('Dodge') };
+    this.kick = slot < 2 ? 1 : 0.4;
   }
 
-  attack() { this.id === 'bruno' ? (this.swing = 1) : (this.kick = 1); this.side = -this.side; }
-  ouch() { this.hurt = 1; this.flash = 1; }
-  die() { this.dead = true; this.fall = 0; }
+  ouch() { this.hurt = 1; this.flash = 1; if (!this.act) this.act = { name: 'Hit_A', at: 0.05, from: 0, to: 0.45, speed: 1.6 }; }
+  die() { this.dead = true; this.fall = 0; this.act = null; }
 
   setColor(color, amount) {
-    for (const m of [this.material, this.weaponMaterial]) {
-      m.userData.uniforms.uFlashColor.value.setHex(color);
-      m.userData.uniforms.uFlash.value = amount;
-    }
+    const u = this.material.userData.uniforms;
+    u.uFlashColor.value.setHex(color);
+    u.uFlash.value = amount;
   }
 
   setGhost(ghost) {
     if (ghost === this.ghost) return;
     this.ghost = ghost;
-    for (const m of [this.material, this.weaponMaterial]) {
-      m.transparent = ghost;
-      m.opacity = ghost ? 0.55 : 1;
-      m.needsUpdate = true;
-    }
-    this.hull.visible = !ghost;
-    this.weapon.parent.children.forEach((c) => { if (c !== this.weapon) c.visible = !ghost; });
+    this.material.transparent = ghost;
+    this.material.opacity = ghost ? 0.6 : 1;
+    this.material.needsUpdate = true;
   }
 
-  // speed in cells per second, heading in radians.
-  update(dt, { speed = 0, heading = null, dashing = false, stunned = false } = {}) {
+  // speed in cells per second, heading and moving direction in radians.
+  update(dt, { speed = 0, heading = null, moving = null, dashing = false, stunned = false } = {}) {
     this.time += dt;
     if (heading !== null) {
       let d = heading - this.yaw;
       d = Math.atan2(Math.sin(d), Math.cos(d));
-      this.yaw += d * (1 - Math.exp(-dt * 18));
+      this.yaw += d * (1 - Math.exp(-dt * 16));
     }
     this.group.rotation.y = this.yaw;
-    const running = clamp(speed / 2.6, 0, 1);
-    this.run = lerp(this.run, running, 1 - Math.exp(-dt * 14));
+    this.run = lerp(this.run, clamp(speed / 2, 0, 1), 1 - Math.exp(-dt * 14));
     this.dash = lerp(this.dash, dashing ? 1 : 0, 1 - Math.exp(-dt * 20));
-    this.phase += dt * (this.run > 0.05 ? 7.5 + speed * 1.4 : 0);
-    for (const k of ['kick', 'hurt', 'flash']) this[k] = Math.max(0, this[k] - dt * (k === 'flash' ? 7 : k === 'kick' ? 6 : 5));
-    this.swing = Math.max(0, this.swing - dt * 2.4);
+    for (const [k, v] of [['hurt', 5], ['flash', 7], ['kick', 6]]) this[k] = Math.max(0, this[k] - dt * v);
 
-    const s = Math.sin(this.phase), c = Math.cos(this.phase), r = this.run, idle = Math.sin(this.time * 2.4);
-    const heavy = this.id === 'bruno' ? 1 : 0;
-    this.turn('LegL', s * 0.95 * r - this.dash * 0.7);
-    this.turn('LegR', -s * 0.95 * r + this.dash * 0.5);
-    // Two-handed weapons: the arms stay on the weapon, the whole upper body works.
-    let twist = s * 0.13 * r, nod = 0.13 * r + this.dash * 0.55 - this.kick * 0.2, arm = idle * 0.03, prop = 0, armR = arm;
-    if (this.swing > 0) {
-      const k = 1 - this.swing; // 0 -> 1
-      const wind = smooth(clamp(k / 0.22, 0, 1)), hit = smooth(clamp((k - 0.22) / 0.16, 0, 1)), back = smooth(clamp((k - 0.5) / 0.5, 0, 1));
-      twist += (-0.9 * wind + 1.9 * hit) * (1 - back);
-      nod += (-0.25 * wind + 0.6 * hit) * (1 - back);
-      prop = (-1.5 * wind + 2.0 * hit) * (1 - back);
-      armR = prop * 0.55;
-      arm = prop * 0.55;
-    } else if (this.id === 'vex') {
-      twist += this.kick * 0.9 * this.side;
-      arm = -this.kick * 1.3 * (this.side > 0 ? 1 : 0.2);
-      armR = -this.kick * 1.3 * (this.side > 0 ? 0.2 : 1);
-    } else arm = armR = -this.kick * 0.28 + arm;
-    if (this.cheer > 0) { arm = armR = -2.4 + Math.sin(this.time * 9) * 0.25; }
-    this.turn('Body', nod, twist, c * 0.05 * r);
-    this.turn('Head', -nod * 0.75 + idle * 0.02 - this.hurt * 0.25, -twist * 0.8 + (r < 0.1 ? Math.sin(this.time * 0.7) * 0.12 : 0), stunned ? Math.sin(this.time * 11) * 0.25 : 0);
-    this.turn('ArmL', arm + s * 0.12 * r);
-    this.turn('ArmR', armR - s * 0.12 * r);
-    this.turn('Prop', prop);
-    if (this.bones.Extra) this.bones.Extra.position.copy(this.rest.Extra.p).add({ x: 0, y: Math.sin(this.time * 3.1) * 0.02, z: 0 });
-
-    this.blink -= dt;
-    const shut = this.blink < 0.1 || stunned || this.dead;
-    if (this.blink < 0) this.blink = 1.6 + Math.random() * 3.5;
-    for (const l of this.lids) l.scale.setScalar(shut ? 1 : 0.001);
-
-    // Bounce, squash and recoil of the whole figure.
-    const bounce = Math.abs(c) * 0.075 * r * (heavy ? 0.7 : 1), breathe = 1 + idle * 0.012 * (1 - r);
-    const squash = 1 - this.hurt * 0.16 - (1 - Math.abs(c)) * 0.05 * r + this.kick * 0.03;
-    let lift = bounce + (this.cheer > 0 ? Math.abs(Math.sin(this.time * 6)) * 0.35 : 0);
-    this.body.scale.set(this.scale * (1 + (1 - squash) * 0.6), this.scale * squash * breathe, this.scale * (1 + (1 - squash) * 0.6));
-    this.body.position.set(0, lift, -this.kick * 0.1);
-    this.body.rotation.set(0, 0, 0);
+    const { moves, out, info } = this;
     if (this.dead) {
-      this.fall = Math.min(1, this.fall + dt * 2.6);
-      const k = this.fall;
-      this.body.rotation.x = -smooth(clamp(k * 1.6, 0, 1)) * 1.45;
-      this.body.position.y = Math.sin(clamp(k * 1.7, 0, 1) * Math.PI) * 0.7 + 0.1;
-      this.body.scale.multiplyScalar(1 - smooth(clamp((k - 0.68) / 0.32, 0, 1)) * 0.98);
+      moves.pose(out, 'Death_A', this.fall * 0.8, 1, 1, false);
+    } else {
+      const idle = this.cheer > 0 ? 'Cheer' : info.idle;
+      const ease = 1 - Math.exp(-dt * 20);
+      moves.pose(out, idle, this.time, ease, ease, true);
+      if (this.run > 0.02) {
+        // Legs go where the fighter goes, the body looks where it aims.
+        let a = moving === null ? 0 : Math.atan2(Math.sin(moving - this.yaw), Math.cos(moving - this.yaw));
+        const back = Math.abs(a) > 2.2, side = !back && Math.abs(a) > 0.95, want = [!back && !side ? 1 : 0, back ? 1 : 0, side && a > 0 ? 1 : 0, side && a < 0 ? 1 : 0];
+        for (let i = 0; i < 4; i++) this.legs[i] = lerp(this.legs[i], want[i], 1 - Math.exp(-dt * 12));
+        this.turnLegs = lerp(this.turnLegs, back ? Math.atan2(Math.sin(a + Math.PI), Math.cos(a + Math.PI)) : side ? 0 : a, 1 - Math.exp(-dt * 12));
+        this.phase += dt * clamp(speed / 3.1, 0.6, 1.7) * (info.size > 1.1 ? 0.9 : 1.05);
+        const names = [this.dash > 0.5 ? 'Running_B' : 'Running_A', 'Walking_Backwards', 'Running_Strafe_Left', 'Running_Strafe_Right'];
+        let sum = 0;
+        for (let i = 0; i < 4; i++) {
+          const w = this.legs[i];
+          if (w < 0.02) continue;
+          sum += w;
+          const t = this.phase * moves.length(names[i]) * 1.3, k = (w / sum) * this.run;
+          moves.pose(out, names[i], t, k, k * (1 - (info.hold || 0)), true);
+        }
+      } else this.turnLegs *= 0.9;
+      const a = this.act;
+      if (a) {
+        a.at += dt * a.speed;
+        const k = clamp((a.to - a.at) / 0.16, 0, 1);
+        if (a.at >= a.to) this.act = null; else moves.pose(out, a.name, a.at, a.full ? k : k * (1 - this.run), k, false);
+      }
     }
-    this.setColor(0xffffff, this.flash * 0.75);
+    for (let b = 0; b < this.bones.length; b++) {
+      const o = b * STRIDE;
+      this.bones[b].quaternion.fromArray(out, o);
+      this.bones[b].position.fromArray(out, o + 4);
+    }
+    if (!this.dead) {
+      // Hips follow the feet, the chest turns back to the aim.
+      const t = this.turnLegs * this.run;
+      if (Math.abs(t) > 0.01) {
+        this.hips.quaternion.premultiply(Q.setFromEuler(E.set(0, t, 0)));
+        this.chest.quaternion.premultiply(Q.setFromEuler(E.set(0, -t, 0)));
+      }
+      if (stunned) this.head.quaternion.multiply(Q.setFromEuler(E.set(0.15, 0, Math.sin(this.time * 9) * 0.3)));
+    }
+
+    // Squash and recoil of the whole figure.
+    const s = this.scale, squash = 1 - this.hurt * 0.12 + this.kick * 0.03;
+    this.body.scale.set(s * (1 + (1 - squash) * 0.7), s * squash, s * (1 + (1 - squash) * 0.7));
+    this.body.position.set(0, 0, this.id === 'bruno' ? 0 : -this.kick * 0.1);
+    if (this.dead) {
+      this.fall = Math.min(1.6, this.fall + dt * 1.5);
+      this.body.scale.multiplyScalar(1 - smooth(clamp((this.fall - 1.15) / 0.4, 0, 1)) * 0.98);
+    }
+    this.setColor(0xffffff, this.flash * 0.7);
   }
 
-  muzzleAt(out) { return this.muzzle.getWorldPosition(out); }
+  // Where a shot leaves: in front of the chest.
+  muzzleAt(out) { return out.set(0.1, 1.15, 0.95).multiplyScalar(this.scale).applyEuler(E.set(0, this.yaw, 0)).add(this.group.position); }
 
-  dispose() { this.material.dispose(); this.weaponMaterial.dispose(); this.mesh.skeleton.dispose(); }
+  dispose() { this.material.dispose(); this.mesh.skeleton.dispose(); }
 }

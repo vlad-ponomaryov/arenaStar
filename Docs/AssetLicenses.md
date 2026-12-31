@@ -114,3 +114,17 @@
 | Roarik — 3D-основа: тело (FBX/GLB, 3 962 треуг., кости + Tail), запечённая текстура 1024 | `Art/Source/3D/roarik/roarik_*` | оригинал: наш скрипт `Tools/Blender/fighters/build_roarik.py` (SDF-примитивы, без сторонних ассетов) | наш | Да | A-Roster3D волна 2, 2026-10-20 |
 | Roarik — звуки (тяжёлые шаги ×4, укус «чомп» ×3 — щелчок челюсти + рычание, попадание, ульта «Королевский рык», урон ×2, низкий комичный голос без слов ×4), WAV 16-bit mono 44.1 кГц | `Assets/_Project/Audio/Fighters/Roarik/roarik_*.wav` | оригинал: синтез нашим скриптом `Tools/Audio/synth_roarik.py` (numpy/scipy, без сэмплов и скачиваний) | собственные (CC0/своё) | Да | A-Roster3D волна 2, 2026-10-20 |
 | Mossy — звуки (мягкий шелест подола вместо шагов ×4, «Пух» ×3 — выдох «ффх» + свист улетающего пуха + ватный хлопок, попадание — «пфф» и разлёт семян, ульта «Чаща» — гул, нарастающий шелест, скрип веток, хлопок кустов, чирик зарянки, урон ×2 — глухой удар в мох + треск веточки, гудение «мммм» без рта и слов ×4), WAV 16-bit mono 44.1 кГц | `Assets/_Project/Audio/Fighters/Mossy/mossy_*.wav` | оригинал: синтез нашим скриптом `Tools/Audio/synth_mossy.py` (numpy/scipy, без сэмплов и скачиваний) | собственные (CC0/своё) | Да | A-Roster3D волна 2, 2026-10-20 |
+
+## Браузерная версия (`Web/`, 2026-12-31, D-156)
+
+Автор всех моделей ниже: Kay Lousberg (KayKit, www.kaylousberg.com). Лицензия каждого набора CC0 1.0: можно в продаваемую игру, менять, автора указывать не обязательно
+(мы указываем). Проверено по файлу `LICENSE.txt` в официальном репозитории набора; копия лежит в `Art/Source/3D/KayKit/<набор>/`. Сами модели скачивает `Web/tools/get_kaykit.py`, в игре лежит упакованный результат `Web/site/assets.bin`.
+
+| Ассет | Источник | Лицензия | Где используется | Изменения |
+| --- | --- | --- | --- | --- |
+| KayKit Adventurers Character Pack 1.0: рыцарь, варвар, маг, разбойница, оружие, анимации | https://github.com/KayKit-Game-Assets/kaykit-character-pack-adventures-1.0 | CC0 | шесть бойцов, все движения | собраны из частей, перекрашены, цвет перенесён в вершины |
+| KayKit Skeletons Character Pack 1.0: скелет-разбойник | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0 | CC0 | Зип | перекрашен |
+| KayKit Dungeon Remastered 1.0: каменный блок, плиты, ящик, бочка, сундук, склянка | https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0 | CC0 | стены, ящики, сундуки, снаряд Эликсы | размер, цвет |
+| KayKit Medieval Hexagon Pack 1.0: замок, дома, башни, мельница, рынок, камни, ограды, кувшинки | https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0 | CC0 | окружение поляны и снежной карты | размер, цвет, снег сверху |
+| KayKit Halloween Bits 1.0: ели, тыквы, кованая ограда, фонари, склеп | https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0 | CC0 | деревья всех карт, осенняя карта | размер, цвет |
+| three.js r162 (библиотека) | https://github.com/mrdoob/three.js | MIT, текст в `Web/site/lib/three.LICENSE.txt` | рисование | нет |

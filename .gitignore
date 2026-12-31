@@ -61,3 +61,8 @@ __pycache__/
 
 # Local build output of the .NET projects (Server/Arena.Headless/README.md)
 /out/
+
+# KayKit models (CC0) are fetched from the author's repositories: Web/tools/get_kaykit.py
+/Art/Source/3D/KayKit/**
+!/Art/Source/3D/KayKit/*/
+!/Art/Source/3D/KayKit/*/LICENSE.txt

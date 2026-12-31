@@ -42,7 +42,7 @@ export class Game {
     const { content } = this.sim, maps = content.maps.map((m, i) => i).filter((i) => content.maps[i].modes.includes(this.state.mode));
     const games = this.state.games;
     this.world.leaveShowcase();
-    this.sim.start({ map: maps[games % maps.length], mode: this.state.mode, fighter: this.state.fighter, difficulty: this.state.bots, seed: (Math.random() * 2 ** 31) | 0, ...options });
+    this.sim.start({ map: maps[(games + 1) % maps.length], mode: this.state.mode, fighter: this.state.fighter, difficulty: this.state.bots, seed: (Math.random() * 2 ** 31) | 0, ...options });
     this.world.begin(this.sim);
     this.world.feed = (a, b) => this.ui.kill(a, b, this.sim);
     this.ui.feed = [];
@@ -52,7 +52,7 @@ export class Game {
     this.state.screen = 'fight';
     this.state.games++;
     this.endAge = 0;
-    this.ui.banner = { title: this.state.mode === MODE.acorns ? 'Жёлуди' : 'Последний зверь', sub: this.state.mode === MODE.acorns ? `Соберите ${content.acorns.target} жёлудей и удержите их` : 'Ломайте корзины и берегитесь тумана', time: 2.6, age: 0, color: '#ffcf33' };
+    this.ui.banner = { title: this.state.mode === MODE.acorns ? 'Жёлуди' : 'Последний зверь', sub: this.state.mode === MODE.acorns ? `Соберите ${content.acorns.target} жёлудей и удержите их` : 'Ломайте сундуки и берегитесь тумана', time: 2.6, age: 0, color: '#ffcf33' };
     this.sound?.play('start');
     this.save();
   }
@@ -110,7 +110,7 @@ export class Game {
     dt = Math.min(dt, 0.1);
     ui.begin(dt);
     if (s.screen === 'menu') {
-      world.renderShowcase(dt, { turn: this.turn, shiftX: 0, shiftY: ui.wide ? 0 : 0.21 });
+      world.renderShowcase(dt, { turn: this.turn, shiftX: 0, shiftY: ui.wide ? 0 : 0.225 });
       ui.menu(s, this.order, sim.content);
     } else {
       if (s.screen === 'fight') sim.advance(sim.ended ? 0 : dt, () => this.controls.consume(), () => world.react(sim.events, this.sound));
@@ -143,11 +143,10 @@ export class Game {
     for (const id of this.order) {
       const h = new Hero(this.assets, id);
       h.yaw = 0.35;
-      h.blink = 2;
       h.update(0.0001, { heading: 0.35 });
       scene.add(h.group);
-      const y = h.scale * 0.79;
-      camera.position.set(0, y + 0.12, 2.75 * h.info.size);
+      const y = 1.55 * h.scale;
+      camera.position.set(0, y + 0.25, 4.1 * h.scale * (id === 'kora' ? 1.25 : 1));
       camera.lookAt(0, y, 0);
       this.renderer.setRenderTarget(target);
       this.renderer.setClearColor(0x000000, 0);
