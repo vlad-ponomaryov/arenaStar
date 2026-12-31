@@ -51,6 +51,7 @@ crashlytics-build.properties
 !Web/**/*.csproj
 Web/**/bin/
 Web/**/obj/
+Web/out/
 Server/**/bin/
 Server/**/obj/
 

@@ -14,6 +14,9 @@ jobs:
     name: WebAssembly
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: Web
     steps:
       - uses: actions/checkout@v4
 
@@ -23,11 +26,11 @@ jobs:
 
       - run: dotnet workload install wasm-tools
 
-      - run: dotnet publish Web/Arena.Web -c Release -o out/web
+      - run: dotnet publish Arena.Web -c Release -o out
 
-      - run: find out/web -type f | xargs ls -la
+      - run: find out -type f | xargs ls -la
 
       - uses: actions/upload-artifact@v4
         with:
           name: arena-wasm
-          path: out/web
+          path: Web/out
